@@ -50,8 +50,8 @@ class PipelineServiceNode(Node):
         # self.get_logger().info(f"Target YAML file for tasks is: {self.yaml_file_path}")
 
 
-        moondream_key = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJrZXlfaWQiOiI3NjcxODQ4YS05YjAxLTQ5NzgtYmVjNi0yYTlhNzQ1ZWJhMDciLCJvcmdfaWQiOiJSZnVkSjZnQkRUaVYwQ1pxT1QwR0NUdTFPSXFEMXNYSSIsImlhdCI6MTc0Nzk1ODUwNiwidmVyIjoxfQ.ybo_dyly-WmrTDf79IN9SW9ZO0j7akChNvqoMnVA2o4"
-        google_key = "AIzaSyAXlvpGgLo-Ckon4VMNcEa4654NCTpMMtw"
+        moondream_key = ""
+        google_key = ""
 
         
         try:
