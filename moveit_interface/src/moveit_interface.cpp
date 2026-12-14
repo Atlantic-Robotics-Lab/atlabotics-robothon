@@ -9,6 +9,7 @@ MoveitInterface::MoveitInterface(const rclcpp::NodeOptions& options)
     std::filesystem::path config_file = std::filesystem::path(pkg_share) / "config" / "move_group_params.yaml";
     m_yamlPath = config_file.string();
     m_config = YAML::LoadFile(m_yamlPath);
+    loadRobotConfig(pkg_share);
 
     // Construct sub-components after the node base is ready
     m_gripper     = std::make_unique<GripperController>(this, m_config);
@@ -28,6 +29,60 @@ MoveitInterface::MoveitInterface(const rclcpp::NodeOptions& options)
 
 MoveitInterface::~MoveitInterface()
 {
+}
+
+namespace
+{
+// Copies every entry of `defaults` that `target` does not have yet. Maps are merged
+// recursively, so values already in `target` always win.
+void fillMissing(YAML::Node target, const YAML::Node& defaults)
+{
+    for (const auto& entry : defaults)
+    {
+        const std::string key = entry.first.as<std::string>();
+        if (!target[key])
+            target[key] = YAML::Clone(entry.second);
+        else if (target[key].IsMap() && entry.second.IsMap())
+            fillMissing(target[key], entry.second);
+    }
+}
+}  // namespace
+
+void MoveitInterface::loadRobotConfig(const std::string& pkg_share)
+{
+    // Node parameter first, then robot.config_file from move_group_params.yaml.
+    std::string robot_file = this->declare_parameter<std::string>("robot_config_file", "");
+    if (robot_file.empty() && m_config["robot"] && m_config["robot"]["config_file"])
+        robot_file = m_config["robot"]["config_file"].as<std::string>();
+    if (robot_file.empty())
+    {
+        RCLCPP_INFO(this->get_logger(), "No robot config file set, using only move_group_params.yaml");
+        return;
+    }
+
+    std::filesystem::path path(robot_file);
+    if (path.is_relative())
+        path = std::filesystem::path(pkg_share) / "config" / path;
+
+    try
+    {
+        const YAML::Node robot_config = YAML::LoadFile(path.string());
+        if (robot_config["robot"] && robot_config["robot"].IsMap())
+        {
+            if (!m_config["robot"])
+                m_config["robot"] = YAML::Node(YAML::NodeType::Map);
+            fillMissing(m_config["robot"], robot_config["robot"]);
+        }
+        const auto poses = m_config["robot"]["named_poses"];
+        RCLCPP_INFO(this->get_logger(), "Robot config loaded from %s (%zu named poses)",
+                    path.c_str(), poses ? poses.size() : static_cast<size_t>(0));
+    }
+    catch (const YAML::Exception& e)
+    {
+        RCLCPP_ERROR(this->get_logger(),
+            "Could not load robot config '%s': %s. Named poses fall back to the SRDF.",
+            path.c_str(), e.what());
+    }
 }
 
 void MoveitInterface::triggerTaskCallback(

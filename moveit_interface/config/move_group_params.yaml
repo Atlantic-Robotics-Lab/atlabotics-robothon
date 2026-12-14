@@ -11,6 +11,11 @@ robot:
     magnet:
       frame_id: "ee_magnet"
 
+  # Robot-specific setup (named_poses, ...), relative to this package's config/ folder.
+  # Anything also written in this robot: section here takes priority over the file.
+  # The node parameter robot_config_file overrides this value.
+  config_file: "robot/ur5e.yaml"
+
   # Planner defaults. Per-stage vel_acc: overrides these.
   planners:
     cartesian:
@@ -24,7 +29,7 @@ robot:
   # Gripper profiles used by GripperController.
   gripper:
     open:  { position: 0,   speed: 255, force: 128 }
-    close: { position: 255, speed: 64,  force: 1   }
+    close: { position: 255, speed: 255,  force: 128   }
 
 # ─── MoveGroup Params ─────────────────────────────────────────────────────────
 move_group:
@@ -84,11 +89,11 @@ task_sequence:
   # ── Active sequence ──────────────────────────────────────────────────────────
   # Stylus pick (touch) then place:
   - type: go_home                  # robot homes BEFORE localization
-  - type: localize_board           # triggers perception, waits for TF frames
+  # - type: localize_board           # triggers perception, waits for TF frames
   # - type: go_home
   #   params:
   #     home_pose: home_camera_vertical
-  # - type: open_gripper            # narrow fingers before approaching tube
+  - type: open_gripper            # narrow fingers before approaching tube
   # - type: grab_stylus_touch
   #   params:
   #     stylus_frame: stylus
@@ -113,12 +118,12 @@ task_sequence:
     params:
       home_pose: home_camera_vertical
   - type: close_gripper
-  - type: press_button
-    params:
-      button_frame: blue_button
-  - type: press_button
-    params:
-      button_frame: red_button
+  # - type: press_button
+  #   params:
+  #     button_frame: blue_button
+  # - type: press_button
+  #   params:
+  #     button_frame: red_button
   - type: go_home
 
   # Stylus + screen tasks:
@@ -215,7 +220,7 @@ tasks:
         planner: cartesian
         frame: world
         direction: [0.0, 0.0, -1.0]
-        minmax_dist: [0.105, 0.105]
+        minmax_dist: [0.09, 0.09]
       - name: retract
         type: move_relative
         planner: cartesian
@@ -485,6 +490,22 @@ tasks:
         target: home_camera_touch
         vel_acc: [0.2, 0.2]
 
+  # ── Pre-approach waypoint ─────────────────────────────────────────────────────
+  # pre_approach: move to a position well above the target frame so the arm
+  # adopts the right elbow configuration before a short final approach/press.
+  # Use before press_button or approach_pick when planning fails from home.
+  # approach_frame: TF frame of the target (same value you pass to press_button).
+  pre_approach:
+    end_effector: gripper
+    stages:
+      - name: pre_approach_pos
+        type: move_to
+        target_type: tf_frame
+        planner: interpolation
+        target: "{{approach_frame}}"
+        offset: [0.0, 0.0, 0.12]
+        vel_acc: [0.4, 0.4]
+
   # ── Generic pick-and-place building blocks ────────────────────────────────────
   # Combine these in task_sequence with open_gripper / close_gripper steps.
 
@@ -500,7 +521,7 @@ tasks:
         target: "{{pick_frame}}"
         offset: [0.0, 0.0, 0.1]
         constrain_orientation: true
-        vel_acc: [0.6, 0.6]
+        vel_acc: [0.3, 0.3]
 
   # descend_pick: descend straight down to grasp depth.
   # Follow with close_gripper in task_sequence.
@@ -512,7 +533,7 @@ tasks:
         planner: cartesian
         frame: world
         direction: [0.0, 0.0, -1.0]
-        minmax_dist: [0.1, 0.1]
+        minmax_dist: [0.105, 0.105]
         vel_acc: [0.3, 0.3]
 
   # lift_vertical: lift straight up. Use after close_gripper (pick) or open_gripper (place).
@@ -525,7 +546,7 @@ tasks:
         frame: world
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.12, 0.12]
-        vel_acc: [0.4, 0.4]
+        vel_acc: [0.3, 0.3]
 
   # approach_place: move above place frame.
   # place_frame: TF frame of place target (bin, holder, etc.).
@@ -535,10 +556,10 @@ tasks:
       - name: approach_place_pose
         type: move_to
         target_type: tf_frame
-        planner: interpolation
+        planner: cartesian
         target: "{{place_frame}}"
         offset: [0.0, 0.0, 0.1]
-        vel_acc: [0.6, 0.6]
+        vel_acc: [0.3, 0.3]
 
   # descend_place: descend to place depth.
   # Follow with open_gripper in task_sequence.
@@ -550,8 +571,8 @@ tasks:
         planner: cartesian
         frame: world
         direction: [0.0, 0.0, -1.0]
-        minmax_dist: [0.08, 0.08]
-        vel_acc: [0.2, 0.2]
+        minmax_dist: [0.08, 0.08] #0.7 peg else 0.8
+        vel_acc: [0.2, 0.2] #for peg hole 0.1 else 0.2
 
   # ── Push / contact tasks ──────────────────────────────────────────────────────
 

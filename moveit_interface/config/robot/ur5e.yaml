@@ -1,0 +1,44 @@
+# UR5e robot setup, loaded by the moveit_interface node.
+# Selected by robot.config_file in move_group_params.yaml, or by the node parameter
+# robot_config_file (path relative to this package's config/ folder, or absolute).
+# Same schema as the robot: section of move_group_params.yaml. Values written in
+# move_group_params.yaml take priority over the ones here.
+robot:
+  # Named joint poses for target_type: named_pose stages (joint values in rad).
+  # A pose that is not listed here falls back to the SRDF joint state of the same name.
+  named_poses:
+    home_camera:
+      shoulder_pan_joint: 2.507
+      shoulder_lift_joint: -1.055
+      elbow_joint: -1.926
+      wrist_1_joint: -0.165
+      wrist_2_joint: 0.632
+      wrist_3_joint: 0.003
+    home_camera_vertical:
+      shoulder_pan_joint: 2.205
+      shoulder_lift_joint: -1.259
+      elbow_joint: -1.266
+      wrist_1_joint: -2.186
+      wrist_2_joint: 1.571
+      wrist_3_joint: 0.636
+    home_camera_touch:
+      shoulder_pan_joint: 2.506
+      shoulder_lift_joint: -1.291
+      elbow_joint: -1.18
+      wrist_1_joint: 2.465
+      wrist_2_joint: -0.634
+      wrist_3_joint: -3.137
+    home_camera_magnet:
+      shoulder_pan_joint: 2.506
+      shoulder_lift_joint: -1.291
+      elbow_joint: -1.18
+      wrist_1_joint: 2.465
+      wrist_2_joint: -0.634
+      wrist_3_joint: 0
+    stylus_calibration:
+      shoulder_pan_joint: 3.1966
+      shoulder_lift_joint: -1.8754
+      elbow_joint: -1.8558
+      wrist_1_joint: 3.7322
+      wrist_2_joint: 1.8375
+      wrist_3_joint: -3.1393

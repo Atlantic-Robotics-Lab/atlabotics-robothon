@@ -255,7 +255,11 @@ void TaskConfigInterpreter::addStagesFromYaml(
                 target_type = stage_node["target_type"].as<std::string>();
 
             if (target_type.empty()) {
-                target_type = (target_name == "home_camera_vertical" ||
+                const YAML::Node& cfg_poses = m_config;
+                const bool in_yaml_poses = cfg_poses["robot"] && cfg_poses["robot"]["named_poses"] &&
+                                           cfg_poses["robot"]["named_poses"][target_name];
+                target_type = (in_yaml_poses ||
+                               target_name == "home_camera_vertical" ||
                                target_name == "home_camera"          ||
                                target_name == "home_camera_touch"    ||
                                target_name == "home_camera_magnet"   ||
@@ -272,8 +276,22 @@ void TaskConfigInterpreter::addStagesFromYaml(
             stage->setIKFrame(hand_frame);
 
             if (target_type == "named_pose") {
-                // SRDF joint state — set goal by name
-                stage->setGoal(target_name);
+                // Joint values from robot.named_poses in the YAML take priority.
+                // Poses not listed there fall back to the SRDF joint state of that name.
+                const YAML::Node& cfg = m_config;
+                const YAML::Node yaml_poses =
+                    (cfg["robot"] && cfg["robot"]["named_poses"]) ? cfg["robot"]["named_poses"] : YAML::Node();
+                if (yaml_poses.IsMap() && yaml_poses[target_name] && yaml_poses[target_name].IsMap()) {
+                    std::map<std::string, double> joint_goal;
+                    for (const auto& joint : yaml_poses[target_name])
+                        joint_goal[joint.first.as<std::string>()] = joint.second.as<double>();
+                    RCLCPP_INFO(m_node->get_logger(), "named pose '%s': %zu joint values from YAML (robot.named_poses)",
+                                target_name.c_str(), joint_goal.size());
+                    stage->setGoal(joint_goal);
+                } else {
+                    RCLCPP_INFO(m_node->get_logger(), "named pose '%s': taken from SRDF", target_name.c_str());
+                    stage->setGoal(target_name);
+                }
                 task.add(std::move(stage));
             } else {
                 // tf_frame — look up pose in named_poses map
