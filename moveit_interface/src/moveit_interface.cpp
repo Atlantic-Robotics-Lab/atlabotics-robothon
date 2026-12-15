@@ -1,4 +1,5 @@
 #include "moveit_interface.h"
+#include "robot_config.h"
 
 MoveitInterface::MoveitInterface(const rclcpp::NodeOptions& options)
     : Node("moveit_interface", options)
@@ -10,6 +11,24 @@ MoveitInterface::MoveitInterface(const rclcpp::NodeOptions& options)
     m_yamlPath = config_file.string();
     m_config = YAML::LoadFile(m_yamlPath);
     loadRobotConfig(pkg_share);
+
+    try
+    {
+        robot_config::validate(m_config);
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_FATAL(this->get_logger(), "Invalid robot configuration: %s", e.what());
+        throw;
+    }
+    {
+        std::string ee_names;
+        for (const auto& ee : m_config["robot"]["end_effectors"])
+            ee_names += (ee_names.empty() ? "" : ", ") + ee.first.as<std::string>();
+        RCLCPP_INFO(this->get_logger(), "Robot setup: arm_group=%s base_frame=%s end_effectors=[%s]",
+                    robot_config::armGroup(m_config).c_str(), robot_config::baseFrame(m_config).c_str(),
+                    ee_names.c_str());
+    }
 
     // Construct sub-components after the node base is ready
     m_gripper     = std::make_unique<GripperController>(this, m_config);
@@ -99,38 +118,6 @@ void MoveitInterface::triggerTaskCallback(
     response->message = "Task state trigger set";
 }
 
-void MoveitInterface::setParams()
-{
-    auto mg = m_config["move_group"];
-    if (!mg) {
-        RCLCPP_ERROR(this->get_logger(), "Move group config missing in YAML!");
-        return;
-    }
-    std::string planner_id    = m_config["move_group"]["planner_id"].as<std::string>();
-    double planning_time      = m_config["move_group"]["planning_time"].as<double>();
-    int num_attempts          = m_config["move_group"]["num_planning_attempts"].as<int>();
-    m_maxVel = m_config["move_group"]["max_velocity_scaling_factor"].as<double>();
-    m_maxAcc = m_config["move_group"]["max_acceleration_scaling_factor"].as<double>();
-    std::string ee_link       = m_config["move_group"]["end_effector_link"].as<std::string>();
-    std::string pose_ref      = m_config["move_group"]["pose_reference_frame"].as<std::string>();
-
-    RCLCPP_INFO(this->get_logger(),
-        "Loaded Move Group Config: planner=%s time=%.1f attempts=%d vel=%.2f acc=%.2f ee=%s ref=%s",
-        planner_id.c_str(), planning_time, num_attempts, m_maxVel, m_maxAcc, ee_link.c_str(), pose_ref.c_str());
-
-    if (!m_movegroupInterface) {
-        RCLCPP_ERROR(this->get_logger(), "MoveGroupInterface is not initialized!");
-        return;
-    }
-    m_movegroupInterface->setPlannerId(planner_id);
-    m_movegroupInterface->setPlanningTime(planning_time);
-    m_movegroupInterface->setNumPlanningAttempts(num_attempts);
-    m_movegroupInterface->setMaxVelocityScalingFactor(m_maxVel);
-    m_movegroupInterface->setMaxAccelerationScalingFactor(m_maxAcc);
-    m_movegroupInterface->setEndEffectorLink(ee_link);
-    m_movegroupInterface->setPoseReferenceFrame(pose_ref);
-}
-
 void MoveitInterface::setupPlanningScene()
 {
     moveit_msgs::msg::CollisionObject object2;
@@ -152,10 +139,6 @@ void MoveitInterface::setupPlanningScene()
 
 void MoveitInterface::run()
 {
-    // Initialize MoveGroupInterface once at startup so motion tasks are available immediately.
-    m_movegroupInterface = std::make_shared<MoveGroupInterface>(this->shared_from_this(), "ur_manipulator");
-    setParams();
-
     if (m_config["custom_task"].as<bool>())
     {
         m_nextTaskType = TaskType::BYOD;

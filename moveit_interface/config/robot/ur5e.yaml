@@ -4,6 +4,29 @@
 # Same schema as the robot: section of move_group_params.yaml. Values written in
 # move_group_params.yaml take priority over the ones here.
 robot:
+  # MoveIt planning group of the arm.
+  arm_group: "ur_manipulator"
+
+  # Frame that TF lookups and Cartesian goals are expressed in.
+  base_frame: "base_link"
+
+  # End-effector registry (tool frames). Referenced by end_effector: in tasks:.
+  end_effectors:
+    gripper:
+      frame_id: "ee_gripper"
+    touch_stylus:
+      frame_id: "ee_touch"
+    magnet:
+      frame_id: "ee_magnet"
+
+  # Gripper: Robotiq Hand-E through the gripper_srv service (/gripper_service).
+  # position/speed/force are Robotiq units 0-255 (position 0 = open, 255 = closed).
+  # "type" is for the planned gripper interface; the current code only reads open/close.
+  gripper:
+    type: robotiq_service
+    open:  { position: 0,   speed: 255, force: 128 }
+    close: { position: 255, speed: 255, force: 128 }
+
   # Named joint poses for target_type: named_pose stages (joint values in rad).
   # A pose that is not listed here falls back to the SRDF joint state of the same name.
   named_poses:

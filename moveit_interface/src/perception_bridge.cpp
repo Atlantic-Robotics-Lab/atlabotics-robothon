@@ -1,4 +1,5 @@
 #include "perception_bridge.h"
+#include "robot_config.h"
 
 PerceptionBridge::PerceptionBridge(rclcpp::Node* node, const YAML::Node& config)
     : m_node(node)
@@ -181,7 +182,7 @@ void PerceptionBridge::loadCSVToPoses(const std::string& filename, std::vector<g
 
 bool PerceptionBridge::generateStaticTFPose()
 {
-    std::string target_frame = "base_link";
+    std::string target_frame = robot_config::baseFrame(m_config);
     std::string source_frame = "";
 
     try
@@ -252,7 +253,7 @@ bool PerceptionBridge::generateStaticTFPose()
     }
     catch (const tf2::TransformException& ex)
     {
-        RCLCPP_INFO(m_node->get_logger(), "Could not transform 'base_link' to 'screen': %s", ex.what());
+        RCLCPP_INFO(m_node->get_logger(), "Could not transform from base frame to 'screen': %s", ex.what());
         return false;
     }
 }

@@ -22,8 +22,6 @@
 #include "task_config_interpreter.h"
 #include "task_orchestrator.h"
 
-using moveit::planning_interface::MoveGroupInterface;
-
 class MoveitInterface : public rclcpp::Node
 {
 public:
@@ -33,12 +31,10 @@ public:
     void run();
     void setupPlanningScene();
 
-    std::shared_ptr<MoveGroupInterface> m_movegroupInterface;
     rclcpp::Node::SharedPtr node_;
     moveit::planning_interface::PlanningSceneInterface scene_;
 
 private:
-    void setParams();
     void loadRobotConfig(const std::string& pkg_share);
     void triggerTaskCallback(
         const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
@@ -46,8 +42,6 @@ private:
 
     YAML::Node m_config;
     std::string m_yamlPath;
-    double m_maxVel{0.0};
-    double m_maxAcc{0.0};
     int m_srvAttempts{0};
 
     bool m_completed{false};

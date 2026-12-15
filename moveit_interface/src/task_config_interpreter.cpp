@@ -1,4 +1,5 @@
 #include "task_config_interpreter.h"
+#include "robot_config.h"
 
 TaskConfigInterpreter::TaskConfigInterpreter(rclcpp::Node* node, const YAML::Node& config)
     : m_node(node), m_config(config)
@@ -72,29 +73,23 @@ mtc::Task TaskConfigInterpreter::createTask(
     task.stages()->setName(current_task);
     task.loadRobotModel(m_node->shared_from_this());
 
-    // ── Arm group (Phase 3.7: read from robot.arm_group, hardcoded fallback) ──
-    std::string arm_group_name = "ur_manipulator";
-    if (m_config["robot"] && m_config["robot"]["arm_group"])
-        arm_group_name = m_config["robot"]["arm_group"].as<std::string>();
+    // ── Arm group (robot.arm_group, required) ────────────────────────────────
+    const std::string arm_group_name = robot_config::armGroup(m_config);
 
-    // ── End-effector / hand frame (Phase 3.3) ────────────────────────────────
-    // Priority: end_effector (new schema) → hand_frame (legacy) → default "ee_gripper"
-    std::string hand_frame_config = "ee_gripper";
+    // ── End-effector / hand frame ────────────────────────────────────────────
+    // end_effector (robot.end_effectors.<name>.frame_id) or legacy hand_frame; no default.
+    std::string hand_frame_config;
     const YAML::Node& task_node = m_config["tasks"][current_task];
     if (task_node["end_effector"]) {
-        std::string ee_name = task_node["end_effector"].as<std::string>();
-        if (m_config["robot"]["end_effectors"][ee_name]["frame_id"]) {
-            hand_frame_config = m_config["robot"]["end_effectors"][ee_name]["frame_id"].as<std::string>();
-            RCLCPP_INFO(m_node->get_logger(), "end_effector: %s → frame_id: %s",
-                        ee_name.c_str(), hand_frame_config.c_str());
-        } else {
-            RCLCPP_WARN(m_node->get_logger(),
-                        "end_effector '%s' not found in robot.end_effectors, using default",
-                        ee_name.c_str());
-        }
+        const std::string ee_name = task_node["end_effector"].as<std::string>();
+        hand_frame_config = robot_config::endEffectorFrame(m_config, ee_name);
+        RCLCPP_INFO(m_node->get_logger(), "end_effector: %s → frame_id: %s",
+                    ee_name.c_str(), hand_frame_config.c_str());
     } else if (task_node["hand_frame"]) {
         hand_frame_config = task_node["hand_frame"].as<std::string>();
         RCLCPP_INFO(m_node->get_logger(), "hand_frame_config (legacy): %s", hand_frame_config.c_str());
+    } else {
+        throw std::runtime_error("Task '" + current_task + "' has neither end_effector nor hand_frame");
     }
 
     const auto& hand_frame = hand_frame_config;
@@ -149,7 +144,12 @@ mtc::Task TaskConfigInterpreter::createTask(
     planners["interpolation"]    = interpolation_planner;
     planners["sampling_planner"] = sampling_planner;
 
-    addStagesFromYaml(task, task_node, waypoints, planners, arm_group_name, hand_frame, params);
+    // Built-in template variables; a variable of the same name in params wins.
+    std::map<std::string, std::string> stage_params = params;
+    stage_params.emplace("ee_frame", hand_frame);
+    stage_params.emplace("base_frame", robot_config::baseFrame(m_config));
+
+    addStagesFromYaml(task, task_node, waypoints, planners, arm_group_name, hand_frame, stage_params);
     return task;
 }
 
@@ -164,6 +164,7 @@ void TaskConfigInterpreter::addStagesFromYaml(
     const std::map<std::string, std::string>& params)
 {
     RCLCPP_INFO(m_node->get_logger(), "addStagesFromYaml");
+    const std::string base_frame = robot_config::baseFrame(m_config);
 
     // ── Read per-planner defaults once so each stage gets a clean baseline ────
     // Without this, a stage that sets vel_acc mutates the shared planner object
@@ -321,7 +322,7 @@ void TaskConfigInterpreter::addStagesFromYaml(
 
                     if (constrain_orientation) {
                         geometry_msgs::msg::PoseStamped target_pose;
-                        target_pose.header.frame_id = "base_link";
+                        target_pose.header.frame_id = base_frame;
                         target_pose.pose             = it->second;
                         target_pose.pose.position.x += off_x;
                         target_pose.pose.position.y += off_y;
@@ -329,7 +330,7 @@ void TaskConfigInterpreter::addStagesFromYaml(
                         stage->setGoal(target_pose);
                     } else {
                         geometry_msgs::msg::PointStamped target_point;
-                        target_point.header.frame_id = "base_link";
+                        target_point.header.frame_id = base_frame;
                         target_point.point.x = it->second.position.x + off_x;
                         target_point.point.y = it->second.position.y + off_y;
                         target_point.point.z = it->second.position.z + off_z;
@@ -394,7 +395,7 @@ void TaskConfigInterpreter::addStagesFromYaml(
                 auto pose = named_poses.at(path_point_name);
                 auto offset_vals = stage_node["offset"];
                 geometry_msgs::msg::PointStamped offset_pose;
-                offset_pose.header.frame_id = "base_link";
+                offset_pose.header.frame_id = base_frame;
                 offset_pose.point.x = pose.position.x + offset_vals[0].as<double>();
                 offset_pose.point.y = pose.position.y + offset_vals[1].as<double>();
                 offset_pose.point.z = pose.position.z + offset_vals[2].as<double>();

@@ -1,4 +1,5 @@
 #include "task_orchestrator.h"
+#include "robot_config.h"
 
 #if __has_include(<tf2_geometry_msgs/tf2_geometry_msgs.hpp>)
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
@@ -147,7 +148,7 @@ void TaskOrchestrator::executeTasks(TaskType& task, InterfaceState& out_state)
 
 bool TaskOrchestrator::executeMaze()
 {
-    std::string target_frame = "base_link";
+    std::string target_frame = baseFrame();
     std::string source_frame = "blue_button";
     std::string current_task = "solve_maze";
 
@@ -243,7 +244,7 @@ bool TaskOrchestrator::executeGrabStylus(TaskType& taskType)
         std::string calib_tf = m_stepParams.count("stylus_calib_frame") ? m_stepParams.at("stylus_calib_frame") : "stylus_calibration";
 
         current_task = "retract_stylus_invert";
-        geometry_msgs::msg::TransformStamped tfstamped = m_perception->getTfBuffer().lookupTransform("base_link", calib_tf, m_node->get_clock()->now(), rclcpp::Duration::from_seconds(0.5));
+        geometry_msgs::msg::TransformStamped tfstamped = m_perception->getTfBuffer().lookupTransform(baseFrame(), calib_tf, m_node->get_clock()->now(), rclcpp::Duration::from_seconds(0.5));
         geometry_msgs::msg::Pose calibPose;
         calibPose.position.x = tfstamped.transform.translation.x;
         calibPose.position.y = tfstamped.transform.translation.y;
@@ -284,7 +285,7 @@ bool TaskOrchestrator::executeScreenText()
         }
 
         current_task = "screen_text";
-        target_frame = "base_link";
+        target_frame = baseFrame();
 
         ParsedTask parsedTask;
         m_perception->parseTaskCommand(m_perception->m_screenCommand, parsedTask);
@@ -303,7 +304,7 @@ bool TaskOrchestrator::executeScreenText()
                 RCLCPP_INFO(m_node->get_logger(), "  pose: %.3f %.3f", targetPose.position.x, targetPose.position.y);
             }
             catch (const tf2::TransformException& ex) {
-                RCLCPP_INFO(m_node->get_logger(), "Could not transform 'base_link' to 'point on screen: %s", ex.what());
+                RCLCPP_INFO(m_node->get_logger(), "Could not transform from base frame to 'point on screen: %s", ex.what());
                 return false;
             }
         }
@@ -370,7 +371,7 @@ bool TaskOrchestrator::executeScreenMotion()
 
         RCLCPP_INFO(m_node->get_logger(), "Shape Detected");
         current_task = "screen_draw";
-        target_frame = "base_link";
+        target_frame = baseFrame();
         source_frame = m_perception->m_shapePoses.header.frame_id;
 
         try
@@ -410,7 +411,7 @@ bool TaskOrchestrator::executeScreenMotion()
             }
         }
         catch (const tf2::TransformException& ex) {
-            RCLCPP_INFO(m_node->get_logger(), "Could not transform 'base_link' to 'camera': %s", ex.what());
+            RCLCPP_INFO(m_node->get_logger(), "Could not transform from base frame to 'camera': %s", ex.what());
             return false;
         }
     }
@@ -469,9 +470,10 @@ bool TaskOrchestrator::executeGenericMotionTask(const std::string& task_name)
             if (m_perception->m_transformedPoses.count(target)) {
                 named_poses[target] = m_perception->m_transformedPoses[target];
             } else {
-                RCLCPP_WARN(m_node->get_logger(),
-                            "executeGenericMotionTask '%s': TF frame '%s' not in pose registry",
+                RCLCPP_INFO(m_node->get_logger(),
+                            "executeGenericMotionTask '%s': '%s' not in snapshot, doing live TF lookup",
                             task_name.c_str(), target.c_str());
+                named_poses[target] = m_perception->lookupPoseTransformStamped(baseFrame(), target);
             }
         }
     }
@@ -610,7 +612,7 @@ bool TaskOrchestrator::executeCustomTask()
         }
 
         current_task = m_perception->m_screenCommand; // Input from topic
-        target_frame = "base_link";
+        target_frame = baseFrame();
         source_frame = "camera_color_optical_frame";
 
         std::map<std::string, std::vector<geometry_msgs::msg::Pose>> sortingPoses;
@@ -619,7 +621,7 @@ bool TaskOrchestrator::executeCustomTask()
         {
             RCLCPP_INFO(m_node->get_logger(), "%d ", (int)m_perception->m_detectionPoses.size());
             geometry_msgs::msg::TransformStamped tfstamped = m_perception->getTfBuffer().lookupTransform(target_frame, source_frame, m_node->get_clock()->now(), rclcpp::Duration::from_seconds(0.5));
-            geometry_msgs::msg::TransformStamped tfstamped_gripper = m_perception->getTfBuffer().lookupTransform(target_frame, "ee_touch", m_node->get_clock()->now(), rclcpp::Duration::from_seconds(0.5));
+            geometry_msgs::msg::TransformStamped tfstamped_gripper = m_perception->getTfBuffer().lookupTransform(target_frame, robot_config::endEffectorFrame(m_interpreter->config(), "touch_stylus"), m_node->get_clock()->now(), rclcpp::Duration::from_seconds(0.5));
 
             std::map<std::string, geometry_msgs::msg::Pose> named_poses;
             for (auto detection_array : m_perception->m_detectionPoses)
@@ -657,7 +659,7 @@ bool TaskOrchestrator::executeCustomTask()
             return validTrajectory;
         }
         catch (const tf2::TransformException& ex) {
-            RCLCPP_INFO(m_node->get_logger(), "Could not transform 'base_link' to 'camera': %s", ex.what());
+            RCLCPP_INFO(m_node->get_logger(), "Could not transform from base frame to 'camera': %s", ex.what());
             return false;
         }
     }

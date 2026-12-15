@@ -1,18 +1,9 @@
 # ─── Robot Configuration ──────────────────────────────────────────────────────
 robot:
-  arm_group: "ur_manipulator"
-
-  # End-effector registry. Referenced by end_effector: in tasks:.
-  end_effectors:
-    gripper:
-      frame_id: "ee_gripper"
-    touch_stylus:
-      frame_id: "ee_touch"
-    magnet:
-      frame_id: "ee_magnet"
-
-  # Robot-specific setup (named_poses, ...), relative to this package's config/ folder.
-  # Anything also written in this robot: section here takes priority over the file.
+  # Robot-specific setup, relative to this package's config/ folder. It defines arm_group,
+  # base_frame, end_effectors, gripper and named_poses for the robot in use (UR5e, FR3, ...).
+  # Anything also written in this robot: section here takes priority over the file, so
+  # keep robot-specific values out of this file.
   # The node parameter robot_config_file overrides this value.
   config_file: "robot/ur5e.yaml"
 
@@ -25,21 +16,6 @@ robot:
       default_vel_acc: [0.2, 0.2]
     sampling:
       default_vel_acc: [0.2, 0.2]
-
-  # Gripper profiles used by GripperController.
-  gripper:
-    open:  { position: 0,   speed: 255, force: 128 }
-    close: { position: 255, speed: 255,  force: 128   }
-
-# ─── MoveGroup Params ─────────────────────────────────────────────────────────
-move_group:
-  planner_id: "TRRT"
-  planning_time: 10.0
-  num_planning_attempts: 10
-  max_velocity_scaling_factor: 0.10
-  max_acceleration_scaling_factor: 0.10
-  end_effector_link: "tool0"
-  pose_reference_frame: "base_link"
 
 # ─── Execution Flags ──────────────────────────────────────────────────────────
 execute: true
@@ -180,6 +156,7 @@ task_sequence:
 #   end_effector:       one of robot.end_effectors (gripper | touch_stylus | magnet)
 #   planner:            cartesian | interpolation | sampling
 #   frame:              reference frame for move_relative direction
+#                       built-in variables: {{ee_frame}} (tool frame of the task's end_effector), {{base_frame}}
 #   vel_acc:            [vel_scale, acc_scale]  overrides planner defaults
 #   offset:             [x, y, z]  added to pose for tf_frame targets
 #   minmax_dist:        [min, max]  distance for move_relative
@@ -291,7 +268,7 @@ tasks:
       - name: align_stylus
         type: move_relative
         planner: cartesian
-        frame: ee_gripper
+        frame: "{{ee_frame}}"   # tool frame of this task's end_effector
         direction: [-1.0, 0.0, 0.0]
         minmax_dist: [0.003, 0.003]
         vel_acc: [0.1, 0.1]
@@ -328,14 +305,14 @@ tasks:
       - name: align_stylus_centre
         type: move_relative
         planner: cartesian
-        frame: ee_gripper
+        frame: "{{ee_frame}}"   # tool frame of this task's end_effector
         direction: [0.0, 1.0, 0.0]
         minmax_dist: [0.007, 0.007]
         vel_acc: [0.2, 0.2]
       - name: align_stylus
         type: move_relative
         planner: cartesian
-        frame: ee_gripper
+        frame: "{{ee_frame}}"   # tool frame of this task's end_effector
         direction: [-1.0, 0.0, 0.0]
         minmax_dist: [0.01, 0.01]
         vel_acc: [0.2, 0.2]

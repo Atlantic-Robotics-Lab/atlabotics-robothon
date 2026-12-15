@@ -43,6 +43,8 @@ void GripperController::gripperService(bool& state)
         request->force    = gripper_cfg["close"]["force"].as<int>();
     }
 
+    RCLCPP_INFO(m_node->get_logger(), "Gripper %s: position=%d speed=%d force=%d",
+                state ? "open" : "close", request->position, request->speed, request->force);
     m_waiting_for_gripper_response = true;
 
     auto future = m_gripperSrv->async_send_request(

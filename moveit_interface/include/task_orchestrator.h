@@ -13,6 +13,7 @@
 #include "perception_bridge.h"
 #include "gripper_controller.h"
 #include "task_config_interpreter.h"
+#include "robot_config.h"
 
 class TaskOrchestrator
 {
@@ -32,6 +33,9 @@ public:
     void reset();
 
 private:
+    // robot.base_frame from the YAML config
+    std::string baseFrame() const { return robot_config::baseFrame(m_interpreter->config()); }
+
     rclcpp::Node* m_node;
     PerceptionBridge* m_perception;
     GripperController* m_gripper;
