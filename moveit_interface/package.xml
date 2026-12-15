@@ -17,6 +17,7 @@
   <test_depend>ament_lint_common</test_depend>
   <depend>moveit_task_constructor_core</depend>
   <depend>robotiq_hande_ros2_driver</depend>
+  <exec_depend>ur_moveit_config_builder</exec_depend>
 
 
   <export>
