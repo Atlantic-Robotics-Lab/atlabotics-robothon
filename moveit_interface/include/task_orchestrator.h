@@ -87,6 +87,8 @@ private:
 
     // ── Phase 5: generic task execution ──────────────────────────────────────
     // Gripper sequence steps — no motion, just gripper open/close.
+    bool gripperUsesSrdfStates();
+    bool executeGripperMotion(const std::string& action);   // action: "open" or "close"
     bool executeOpenGripper();
     bool executeCloseGripper();
 

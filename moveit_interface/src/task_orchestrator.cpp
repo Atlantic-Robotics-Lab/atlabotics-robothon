@@ -443,9 +443,33 @@ bool TaskOrchestrator::executeScreenMotion()
 
 // ─── Phase 5: gripper sequence steps ──────────────────────────────────────────
 
+// robot.gripper.type: srdf_state - the gripper is a MoveIt group and open/close are its
+// SRDF states, run through the gripper_motion task. Other types use the gripper service.
+bool TaskOrchestrator::gripperUsesSrdfStates()
+{
+    const YAML::Node config = m_interpreter->config();
+    const YAML::Node gripper = config["robot"]["gripper"];
+    return gripper && gripper["type"] && gripper["type"].as<std::string>() == "srdf_state";
+}
+
+bool TaskOrchestrator::executeGripperMotion(const std::string& action)
+{
+    const YAML::Node config = m_interpreter->config();
+    const YAML::Node gripper = config["robot"]["gripper"];
+    m_stepParams["gripper_group"] = gripper["group"].as<std::string>();
+    m_stepParams["gripper_state"] = gripper[action].as<std::string>();
+
+    std::map<std::string, geometry_msgs::msg::Pose> named_poses;
+    std::string current_task = "gripper_motion";
+    return doTask(current_task, named_poses);
+}
+
 bool TaskOrchestrator::executeOpenGripper()
 {
     RCLCPP_INFO(m_node->get_logger(), "executeOpenGripper");
+    if (gripperUsesSrdfStates())
+        return executeGripperMotion("open");
+
     bool state = true;
     m_gripper->gripperService(state);
     // gripperService is async — sleep long enough for the gripper to physically move
@@ -457,6 +481,9 @@ bool TaskOrchestrator::executeOpenGripper()
 bool TaskOrchestrator::executeCloseGripper()
 {
     RCLCPP_INFO(m_node->get_logger(), "executeCloseGripper");
+    if (gripperUsesSrdfStates())
+        return executeGripperMotion("close");
+
     bool state = false;
     m_gripper->gripperService(state);
     rclcpp::sleep_for(std::chrono::milliseconds(1000));

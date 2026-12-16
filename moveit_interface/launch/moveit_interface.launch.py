@@ -114,3 +114,84 @@ def generate_launch_description():
             OpaqueFunction(function=_launch_setup),
         ]
     )
+
+
+# ---------------------------------------------------------------------------
+# Not in use, kept for later: start move_group (and RViz) from this launch, so the vendor
+# launch only has to run the hardware (ur_control.launch.py / franka_bringup franka.launch.py
+# with franka_fr3_moveit_config's fr3_ros_controllers.yaml). Tested on fake hardware with
+# go_home, without RViz. To enable:
+#   1. uncomment the constants and _move_group_nodes() below, above _launch_setup()
+#   2. in _launch_setup(), replace "return [interface node]" with the lines under "return"
+#   3. add the two launch arguments to generate_launch_description()
+#   4. uncomment the two exec_depend lines in package.xml
+# ---------------------------------------------------------------------------
+#
+# # Only the RViz layout is taken from the vendor MoveIt packages.
+# RVIZ_CONFIGS = {
+#     "ur5e": ("ur_moveit_config", "view_robot.rviz"),
+#     "fr3": ("franka_fr3_moveit_config", "moveit.rviz"),
+# }
+#
+#
+# def _move_group_nodes(context, robot, moveit_config):
+#     nodes = [
+#         Node(
+#             package="moveit_ros_move_group",
+#             executable="move_group",
+#             output="screen",
+#             parameters=[
+#                 moveit_config.to_dict(),
+#                 {"capabilities": "move_group/ExecuteTaskSolutionCapability"},
+#             ],
+#         )
+#     ]
+#     if robot == "fr3":
+#         # franka_bringup starts only the broadcasters, not the arm controller.
+#         nodes.append(
+#             Node(
+#                 package="controller_manager",
+#                 executable="spawner",
+#                 arguments=["fr3_arm_controller", "--controller-manager-timeout", "60"],
+#                 output="screen",
+#             )
+#         )
+#     if LaunchConfiguration("rviz").perform(context).lower() == "true":
+#         package, name = RVIZ_CONFIGS[robot]
+#         nodes.append(
+#             Node(
+#                 package="rviz2",
+#                 executable="rviz2",
+#                 output="log",
+#                 arguments=["-d", os.path.join(_share(package, robot), "rviz", name)],
+#                 parameters=[
+#                     moveit_config.robot_description,
+#                     moveit_config.robot_description_semantic,
+#                     moveit_config.robot_description_kinematics,
+#                     moveit_config.planning_pipelines,
+#                 ],
+#             )
+#         )
+#     return nodes
+#
+# --- return (the Node above assigned to `interface`) ---
+#
+#     if LaunchConfiguration("move_group").perform(context).lower() != "true":
+#         return [interface]
+#
+#     return _move_group_nodes(context, robot, moveit_config) + [interface]
+#
+# --- launch arguments ---
+#
+#             DeclareLaunchArgument(
+#                 "move_group",
+#                 default_value="false",
+#                 choices=["true", "false"],
+#                 description="Also start move_group (only if no other move_group is running)",
+#             ),
+#             DeclareLaunchArgument(
+#                 "rviz",
+#                 default_value="true",
+#                 choices=["true", "false"],
+#                 description="Start RViz together with move_group (ignored if move_group:=false)",
+#             ),

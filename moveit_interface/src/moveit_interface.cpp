@@ -122,7 +122,8 @@ void MoveitInterface::setupPlanningScene()
 {
     moveit_msgs::msg::CollisionObject object2;
     object2.id = "base_object";
-    object2.header.frame_id = "world";
+    // The arm's base frame: not every robot model has a "world" link (FR3 does not).
+    object2.header.frame_id = robot_config::baseFrame(m_config);
     object2.primitives.resize(1);
     object2.primitives[0].type = shape_msgs::msg::SolidPrimitive::BOX;
     object2.primitives[0].dimensions = { 2.0, 2.0, 0.05 };

@@ -1,0 +1,49 @@
+# Franka FR3 + Franka Hand setup. DRAFT, not tested on a robot or in simulation.
+# Select with robot.config_file in move_group_params.yaml, or at launch:
+#   robot_config_file:=robot/fr3.yaml
+#
+# Names follow franka_description (robot_type fr3, no arm prefix): links fr3_link0..fr3_link8,
+# fr3_hand, fr3_hand_tcp, joints fr3_joint1..7, finger joints fr3_finger_joint1/2,
+# MoveIt group fr3_arm (chain fr3_link0 -> fr3_hand_tcp when the hand is mounted).
+# Source: franka_description robots/common/franka_arm.srdf.xacro and group_definition.xacro.
+robot:
+  # MoveIt planning group of the arm.
+  arm_group: "fr3_arm"
+
+  # Frame that TF lookups and Cartesian goals are expressed in. The perception nodes must
+  # publish their results relative to this frame (camera -> fr3_link0 needs a calibration).
+  base_frame: "fr3_link0"
+
+  # End-effector registry (tool frames). Referenced by end_effector: in tasks:.
+  # TODO: the stylus and magnet tools do not exist on the FR3 yet. They point at the hand TCP
+  # only so the config passes the startup check; give them their own frames once mounted.
+  end_effectors:
+    gripper:
+      frame_id: "fr3_hand_tcp"
+    touch_stylus:
+      frame_id: "fr3_hand_tcp"
+    magnet:
+      frame_id: "fr3_hand_tcp"
+
+  # Gripper: Franka Hand as a MoveIt group. open/close name its SRDF states (franka_description,
+  # franka_hand.srdf.xacro). move_group runs them on /franka_gripper/gripper_action.
+  # On fake hardware also start: ros2 run moveit_interface fake_gripper_action_server.py
+  gripper:
+    type: srdf_state
+    group: "fr3_hand"
+    open: "open"
+    close: "close"
+
+  # Named joint poses for target_type: named_pose stages (joint values in rad).
+  # Only the standard "ready" pose from the FR3 SRDF is listed. The poses the task templates
+  # use (home_camera, home_camera_vertical, home_camera_touch, home_camera_magnet,
+  # stylus_calibration) are specific to the UR cell and have to be taught on the FR3.
+  named_poses:
+    ready1:
+      fr3_joint1: -0.271792
+      fr3_joint3: -0.08067
+      fr3_joint6: 1.40041
+      fr3_joint7: 1.40041
+      fr3_joint2: -0.45304
+      fr3_joint4: -1.85001
+      fr3_joint5: -0.03501

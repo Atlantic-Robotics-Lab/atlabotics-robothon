@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>fr3_moveit_config_builder</name>
+  <version>0.1.0</version>
+  <description>
+    Config files that MoveItConfigsBuilder needs for the Franka FR3 with Franka Hand, used by
+    moveit_interface.launch.py with robot:=fr3. The robot model (URDF, SRDF) is not copied here:
+    it comes from franka_description. DRAFT, not tested with a real franka_description yet.
+  </description>
+  <maintainer email="maintainer@example.com">maintainer</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>moveit_configs_utils</exec_depend>
+  <exec_depend>moveit_kinematics</exec_depend>
+  <exec_depend>moveit_planners_ompl</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

@@ -1,0 +1,25 @@
+# Needed so MoveItConfigsBuilder can build the config. move_group for the FR3 is started by
+# franka_fr3_moveit_config (controller fr3_arm_controller); the moveit_interface node does not use this.
+moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+
+trajectory_execution:
+  allowed_execution_duration_scaling: 1.2
+  allowed_goal_duration_margin: 0.5
+  allowed_start_tolerance: 0.01
+
+moveit_simple_controller_manager:
+  controller_names:
+    - fr3_arm_controller
+
+  fr3_arm_controller:
+    action_ns: follow_joint_trajectory
+    type: FollowJointTrajectory
+    default: true
+    joints:
+      - fr3_joint1
+      - fr3_joint2
+      - fr3_joint3
+      - fr3_joint4
+      - fr3_joint5
+      - fr3_joint6
+      - fr3_joint7

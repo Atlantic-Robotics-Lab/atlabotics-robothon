@@ -1,0 +1,10 @@
+# Added to the limits in the URDF (franka_description). MoveIt needs accelerations for time
+# parametrization. TODO: conservative placeholder, check against the FR3 limits before real use.
+joint_limits:
+  fr3_joint1: {has_acceleration_limits: true, max_acceleration: 2.0}
+  fr3_joint2: {has_acceleration_limits: true, max_acceleration: 2.0}
+  fr3_joint3: {has_acceleration_limits: true, max_acceleration: 2.0}
+  fr3_joint4: {has_acceleration_limits: true, max_acceleration: 2.0}
+  fr3_joint5: {has_acceleration_limits: true, max_acceleration: 2.0}
+  fr3_joint6: {has_acceleration_limits: true, max_acceleration: 2.0}
+  fr3_joint7: {has_acceleration_limits: true, max_acceleration: 2.0}

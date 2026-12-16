@@ -273,7 +273,10 @@ void TaskConfigInterpreter::addStagesFromYaml(
 
             auto stage = std::make_unique<mtc::stages::MoveTo>(name, planner);
             stage->properties().configureInitFrom(mtc::Stage::PARENT, { "group" });
-            stage->setGroup(group_name);
+            // Optional group: moves another planning group than the arm, e.g. the hand.
+            stage->setGroup(stage_node["group"]
+                                ? resolveTemplateVar(stage_node["group"].as<std::string>(), params)
+                                : group_name);
             stage->setIKFrame(hand_frame);
 
             if (target_type == "named_pose") {
