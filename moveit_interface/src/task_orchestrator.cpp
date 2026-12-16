@@ -33,6 +33,7 @@ void TaskOrchestrator::reset()
     m_sequenceIndex     = 0;
     m_sequenceLoaded    = false;
     m_stepRetryCount    = 0;
+    m_stepTimerActive   = false;
     m_stepParams.clear();
     m_perception->resetState();
 }
@@ -130,17 +131,40 @@ void TaskOrchestrator::executeTasks(TaskType& task, InterfaceState& out_state)
     }
 
     const TaskSequenceEntry& entry = m_taskSequence[m_sequenceIndex];
+
+    // Start wall-clock timer on the first attempt for this step.
+    // localize_board may spin for several seconds waiting for perception;
+    // motion steps fail fast, so kStepTimeoutSec covers many retries.
+    if (!m_stepTimerActive) {
+        m_stepStartTime   = m_node->get_clock()->now();
+        m_stepTimerActive = true;
+        m_stepRetryCount  = 0;
+    }
+
+    double elapsed = (m_node->get_clock()->now() - m_stepStartTime).seconds();
+    if (elapsed > kStepTimeoutSec) {
+        RCLCPP_ERROR(m_node->get_logger(),
+                     "Step [%d/%zu] '%s' timed out after %.1f s (attempt %d) - skipping",
+                     m_sequenceIndex + 1, m_taskSequence.size(),
+                     entry.type.c_str(), elapsed, m_stepRetryCount);
+        m_sequenceIndex++;
+        m_stepRetryCount  = 0;
+        m_stepTimerActive = false;
+        return;
+    }
+
     bool step_done = executeStep(entry.type, entry.params, task);
     if (step_done) {
-        RCLCPP_INFO(m_node->get_logger(), "Step [%d/%zu] '%s' completed",
-                    m_sequenceIndex + 1, m_taskSequence.size(), entry.type.c_str());
+        RCLCPP_INFO(m_node->get_logger(), "Step [%d/%zu] '%s' completed in %.1f s",
+                    m_sequenceIndex + 1, m_taskSequence.size(), entry.type.c_str(), elapsed);
         m_sequenceIndex++;
-        m_stepRetryCount = 0;
+        m_stepRetryCount  = 0;
+        m_stepTimerActive = false;
     } else {
         m_stepRetryCount++;
-        RCLCPP_DEBUG(m_node->get_logger(), "Step [%d/%zu] '%s' not done (attempt %d)",
+        RCLCPP_DEBUG(m_node->get_logger(), "Step [%d/%zu] '%s' not done (attempt %d, %.1f s elapsed)",
                      m_sequenceIndex + 1, m_taskSequence.size(),
-                     entry.type.c_str(), m_stepRetryCount);
+                     entry.type.c_str(), m_stepRetryCount, elapsed);
     }
 }
 
@@ -543,6 +567,24 @@ bool TaskOrchestrator::executeSingleButtonPress()
     RCLCPP_INFO(m_node->get_logger(), "executeSingleButtonPress: %s", btn.c_str());
 
     std::map<std::string, geometry_msgs::msg::Pose> named_poses;
+    // TODO(test later): live TF fallback + zero-pose guard for press_button. Disabled for now;
+    // re-enable when testing press_button without a prior localize_board step.
+    // if (m_perception->m_transformedPoses.count(btn)) {
+    //     named_poses[btn] = m_perception->m_transformedPoses[btn];
+    // } else {
+    //     RCLCPP_INFO(m_node->get_logger(),
+    //                 "executeSingleButtonPress: '%s' not in snapshot, doing live TF lookup", btn.c_str());
+    //     named_poses[btn] = m_perception->lookupPoseTransformStamped(baseFrame(), btn);
+    // }
+
+    // const auto& p = named_poses[btn];
+    // if (p.position.x == 0.0 && p.position.y == 0.0 && p.position.z == 0.0) {
+    //     RCLCPP_WARN(m_node->get_logger(),
+    //                 "executeSingleButtonPress: pose for '%s' is zero - TF not yet available, retrying",
+    //                 btn.c_str());
+    //     return false;
+    // }
+
     named_poses[btn] = m_perception->m_transformedPoses[btn];
 
     std::string current_task = "press_button";

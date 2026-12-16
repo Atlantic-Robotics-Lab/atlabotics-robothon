@@ -46,10 +46,16 @@ private:
     bool m_callShapeService{false};
     bool m_callTextService{false};
 
-    // Per-step retry counter. Reset to 0 on index advance or reset().
-    // Prevents a permanently-failing step from spinning forever.
+    // Per-step retry counter and wall-clock timeout.
+    // Count-based retries alone are too coarse: localize_board loops at 100 ms/tick
+    // (so 5 retries = 500 ms, not enough time for perception to respond), while a
+    // failing planning step loops at ~1-2 s/attempt.
+    // Solution: time-based timeout - any step that hasn't succeeded within
+    // kStepTimeoutSec is skipped with an error, regardless of retry count.
     int m_stepRetryCount{0};
-    static constexpr int kMaxStepRetries{5};
+    rclcpp::Time m_stepStartTime{0, 0, RCL_ROS_TIME};
+    bool m_stepTimerActive{false};
+    static constexpr double kStepTimeoutSec{30.0};
 
     // YAML task_sequence state (Phase 3.6)
     std::vector<TaskSequenceEntry> m_taskSequence;
