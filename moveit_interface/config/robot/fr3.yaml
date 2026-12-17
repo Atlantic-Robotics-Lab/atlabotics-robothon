@@ -1,4 +1,4 @@
-# Franka FR3 + Franka Hand setup. DRAFT, not tested on a robot or in simulation.
+# Franka FR3 + Franka Hand setup. Tested on fake hardware; poses must be taught on the real cell.
 # Select with robot.config_file in move_group_params.yaml, or at launch:
 #   robot_config_file:=robot/fr3.yaml
 #
@@ -35,9 +35,12 @@ robot:
     close: "close"
 
   # Named joint poses for target_type: named_pose stages (joint values in rad).
-  # Only the standard "ready" pose from the FR3 SRDF is listed. The poses the task templates
-  # use (home_camera, home_camera_vertical, home_camera_touch, home_camera_magnet,
-  # stylus_calibration) are specific to the UR cell and have to be taught on the FR3.
+  # "ready" (0, -pi/4, 0, -3pi/4, 0, pi/2, pi/4) needs no entry: it comes from the FR3 SRDF.
+  # The poses the task templates use (home_camera, home_camera_vertical, home_camera_touch,
+  # home_camera_magnet, stylus_calibration) are specific to the UR cell and have to be taught
+  # on the FR3: guide the arm, read ros2 topic echo --once /joint_states, copy by joint name.
+  # Check them against franka_description/robots/fr3/joint_limits.yaml (joint4 -3.077..-0.117,
+  # joint6 0.440..4.622).
   named_poses:
     ready1:
       fr3_joint1: -0.271792

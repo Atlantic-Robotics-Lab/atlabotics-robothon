@@ -10,9 +10,11 @@ def generate_launch_description():
             output='screen',
             parameters=[{
                 'test': True,
+                # Which board: a name in config/profiles/ or a path to a profile .yaml
+                'profile': 'taskboard',
                 # 'images_path': '/home/atu-2/robothon/src/perception_system/images/',
-                'weight_path': '/home/atu-2/robothon/src/perception_system/weights/train/weights/best.pt',
-                'labels_path': '/home/atu-2/robothon/src/perception_system/weights/dataset.yaml'
+                'weight_path': 'path to best.pt',
+                'labels_path': 'path to weights/dataset.yaml'
             }],
         )
     ])

@@ -1,0 +1,64 @@
+# Localization profile for the Robothon taskboard.
+# Every number that used to be hardcoded in board_localization.py lives here.
+# Lengths in metres, angles in degrees. "camera" / "base" refer to frames.camera / frames.base.
+
+profile: taskboard
+
+frames:
+  camera: camera_color_optical_frame
+  base: base_link
+
+detection:
+  # Class names the YOLO model was trained with (must match the weights' dataset.yaml).
+  classes: [red_button, blue_button, screen, maze, stylus, task_board]
+  confidence_threshold: 0.70
+  # The localization loop keeps grabbing frames until each of these has been seen.
+  required: [red_button, blue_button]
+
+# The board frame: origin below the origin_anchor (x, y of that detection in base),
+# x axis pointing from origin_anchor to axis_anchor, z up.
+board:
+  frame_name: board
+  origin_anchor: red_button
+  axis_anchor: blue_button
+  origin_z: 0.18
+  # Fixed rotation about the y axis of the board (board is tilted on the table).
+  tilt_about_y_deg: -8.0
+
+# Frames placed at a detection. Parent is the camera frame; orientation is the board's.
+# "optional" frames are skipped when the class was not detected.
+detected_frames:
+  - {name: red_button}
+  - {name: blue_button}
+  - {name: screen,     optional: true}
+  - {name: maze,       optional: true}
+  - {name: task_board, optional: true}
+
+# Frames placed at a fixed offset from one detection, rotated by the board orientation.
+#   z_from: take the z (camera frame) of another detection instead of the offset's z.
+#   orientation: board | stylus | align (see orientations below)
+offset_frames:
+  anchor: blue_button
+  frames:
+    - {name: A,          offset: [ 0.00,  0.062,  0.00], z_from: screen, orientation: board}
+    - {name: B,          offset: [-0.02,  0.062,  0.00], z_from: screen, orientation: board}
+    - {name: Background, offset: [-0.01,  0.072,  0.00], z_from: screen, orientation: board}
+    - {name: sq_up,      offset: [-0.01,  0.082,  0.00], z_from: screen, orientation: board}
+    - {name: sq_down,    offset: [-0.01,  0.062,  0.00], z_from: screen, orientation: board}
+    - {name: sq_left,    offset: [ 0.00,  0.072,  0.00], z_from: screen, orientation: board}
+    - {name: sq_right,   offset: [-0.02,  0.072,  0.00], z_from: screen, orientation: board}
+    - {name: stylus,     offset: [-0.115, -0.01, -0.01],                 orientation: stylus}
+    - {name: align_frame, offset: [-0.10,  0.05, -0.20],                 orientation: align}
+
+orientations:
+  # stylus: board orientation times this fixed matrix (rows).
+  stylus_matrix: [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+  # align: z = board z axis, y = this vector, x = y cross z.
+  align_y_axis: [-1.0, 0.0, 0.0]
+
+# Frames at a constant pose in the base frame (calibration references).
+fixed_frames:
+  - name: stylus_calibration
+    parent: base
+    position: [0.2192, -0.0566, 0.0330]
+    quaternion: [-0.7071, 0.7071, 0.0, 0.0]   # x y z w
