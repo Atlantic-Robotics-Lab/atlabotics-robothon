@@ -51,10 +51,14 @@ inline void validate(const YAML::Node& config)
     for (const auto& task : tasks)
     {
         const std::string task_name = task.first.as<std::string>();
-        if (task.second["end_effector"])
-            endEffectorFrame(config, task.second["end_effector"].as<std::string>());
-        else if (!task.second["hand_frame"])
-            throw std::runtime_error("Task '" + task_name + "' has neither end_effector nor hand_frame");
+        if (!task.second["end_effector"])
+            throw std::runtime_error("Task '" + task_name + "' has no end_effector");
+        endEffectorFrame(config, task.second["end_effector"].as<std::string>());
+
+        if (task.second["stages"])
+            for (const auto& stage : task.second["stages"])
+                if (stage["type"] && stage["type"].as<std::string>() == "move_to" && !stage["target_type"])
+                    throw std::runtime_error("Task '" + task_name + "': a move_to stage has no target_type");
 
         // A rotate stage without its own joint: needs robot.wrist_joint.
         if (task.second["stages"])

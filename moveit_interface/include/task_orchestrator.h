@@ -25,7 +25,7 @@ public:
         TaskConfigInterpreter* interpreter);
 
     // Executes the next step in the YAML task_sequence.
-    // task is updated to reflect current TaskType (needed for GRAB_STYLUS variants and BYOD).
+    // task selects the BYOD mode.
     // out_state is set to DONE when all steps complete.
     void executeTasks(TaskType& task, InterfaceState& out_state);
 
@@ -67,22 +67,16 @@ private:
 
     void loadTaskSequence();
     bool executeStep(const std::string& type,
-                     const std::map<std::string, std::string>& params,
-                     TaskType& task);
+                     const std::map<std::string, std::string>& params);
 
     // Delegates to m_interpreter->doTask, forwarding m_stepParams for template resolution
     bool doTask(std::string& task_name, std::map<std::string, geometry_msgs::msg::Pose>& poses);
 
     bool executeLocalizeBoard();       // triggers perception service, waits for frame, runs TF lookup
     bool executeGoHome();              // moves to {{home_pose}} named pose (default: home_camera)
-    bool executeRetractStylus();       // lifts stylus straight up
-    bool executeSingleButtonPress();   // template-driven: reads button_frame from m_stepParams
-    bool executeButtonPress();         // perception-driven: calls detect_button service
     bool executeScreenMotion();
     bool executeScreenText();
     bool executeMaze();
-    bool executeDropStylus();
-    bool executeGrabStylus(TaskType& taskType);
     bool executeCustomTask();
 
     // ── Phase 5: generic task execution ──────────────────────────────────────

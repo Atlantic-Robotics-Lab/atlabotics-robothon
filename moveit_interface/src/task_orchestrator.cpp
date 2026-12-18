@@ -72,28 +72,15 @@ void TaskOrchestrator::loadTaskSequence()
 // Sets m_stepParams so template vars reach doTask (Phase 4.1).
 bool TaskOrchestrator::executeStep(
     const std::string& type,
-    const std::map<std::string, std::string>& params,
-    TaskType& task)
+    const std::map<std::string, std::string>& params)
 {
     m_stepParams = params;  // make params available inside execute* → doTask chain
 
     if (type == "localize_board") return executeLocalizeBoard();
     if (type == "go_home")        return executeGoHome();
-    if (type == "press_button")   return executeSingleButtonPress();
-    if (type == "press_buttons")  return executeButtonPress();
-    if (type == "retract_stylus") return executeRetractStylus();
-    if (type == "grab_stylus_touch") {
-        task = TaskType::GRAB_STYLUS_TOUCH;
-        return executeGrabStylus(task);
-    }
-    if (type == "grab_stylus_magnet") {
-        task = TaskType::GRAB_STYLUS_MAGNET;
-        return executeGrabStylus(task);
-    }
     if (type == "screen_shape") return executeScreenMotion();
     if (type == "screen_text")  return executeScreenText();
     if (type == "maze")         return executeMaze();
-    if (type == "drop_stylus")  return executeDropStylus();
 
     // ── Phase 5: gripper sequence steps ──────────────────────────────────────
     if (type == "open_gripper")  return executeOpenGripper();
@@ -153,7 +140,7 @@ void TaskOrchestrator::executeTasks(TaskType& task, InterfaceState& out_state)
         return;
     }
 
-    bool step_done = executeStep(entry.type, entry.params, task);
+    bool step_done = executeStep(entry.type, entry.params);
     if (step_done) {
         RCLCPP_INFO(m_node->get_logger(), "Step [%d/%zu] '%s' completed in %.1f s",
                     m_sequenceIndex + 1, m_taskSequence.size(), entry.type.c_str(), elapsed);
@@ -222,71 +209,6 @@ bool TaskOrchestrator::executeMaze()
         RCLCPP_ERROR(m_node->get_logger(), "%s", e.what());
         return false;
     }
-}
-
-bool TaskOrchestrator::executeDropStylus()
-{
-    // stylus_frame param selects which TF frame is the place target.
-    std::string stylus_tf = m_stepParams.count("stylus_frame") ? m_stepParams.at("stylus_frame") : "stylus";
-
-    std::string current_task = "place_stylus";
-
-    std::map<std::string, geometry_msgs::msg::Pose> named_poses;
-    named_poses[stylus_tf] = m_perception->m_transformedPoses[stylus_tf];
-
-    bool validTrajectory = doTask(current_task, named_poses);
-
-    if (!validTrajectory)
-        RCLCPP_INFO(m_node->get_logger(), "Could not reach stylus pose");
-    // Gripper open/close are separate task_sequence steps — not embedded here.
-    return validTrajectory;
-}
-
-bool TaskOrchestrator::executeGrabStylus(TaskType& taskType)
-{
-    // stylus_frame param selects which TF frame to use as the pick target.
-    std::string stylus_tf = m_stepParams.count("stylus_frame") ? m_stepParams.at("stylus_frame") : "stylus";
-    std::string current_task = "";
-
-    if (taskType == TaskType::GRAB_STYLUS_TOUCH)
-    {
-        current_task = "pick_stylus";
-
-        std::map<std::string, geometry_msgs::msg::Pose> named_poses;
-        named_poses[stylus_tf] = m_perception->m_transformedPoses[stylus_tf];
-
-        bool validTrajectory = doTask(current_task, named_poses);
-
-        if (!validTrajectory)
-            RCLCPP_INFO(m_node->get_logger(), "Could not reach stylus pose");
-        // Gripper open/close are separate task_sequence steps — not embedded here.
-        return validTrajectory;
-    }
-    else if (taskType == TaskType::GRAB_STYLUS_MAGNET)
-    {
-        // stylus_calib_frame param selects the TF calibration frame (default: stylus_calibration).
-        std::string calib_tf = m_stepParams.count("stylus_calib_frame") ? m_stepParams.at("stylus_calib_frame") : "stylus_calibration";
-
-        current_task = "retract_stylus_invert";
-        geometry_msgs::msg::TransformStamped tfstamped = m_perception->getTfBuffer().lookupTransform(baseFrame(), calib_tf, m_node->get_clock()->now(), rclcpp::Duration::from_seconds(0.5));
-        geometry_msgs::msg::Pose calibPose;
-        calibPose.position.x = tfstamped.transform.translation.x;
-        calibPose.position.y = tfstamped.transform.translation.y;
-        calibPose.position.z = tfstamped.transform.translation.z;
-        calibPose.orientation.x = tfstamped.transform.rotation.x;
-        calibPose.orientation.y = tfstamped.transform.rotation.y;
-        calibPose.orientation.z = tfstamped.transform.rotation.z;
-        calibPose.orientation.w = tfstamped.transform.rotation.w;
-
-        std::map<std::string, geometry_msgs::msg::Pose> named_poses;
-        named_poses["stylus_calibration_precise"] = calibPose;
-
-        bool validTrajectory = false;
-        validTrajectory = doTask(current_task, named_poses);
-        return validTrajectory;
-    }
-
-    return false;
 }
 
 bool TaskOrchestrator::executeScreenText()
@@ -508,7 +430,7 @@ bool TaskOrchestrator::executeGenericMotionTask(const std::string& task_name)
     RCLCPP_INFO(m_node->get_logger(), "executeGenericMotionTask: %s", task_name.c_str());
 
     // Walk the stage list and collect every frame the stages refer to into named_poses:
-    // tf_frame targets, direction_frame and offset_frame. A frame that is not available yet
+    // tf_frame targets and direction_frame. A frame that is not available yet
     // (no localization, TF missing) returns false so the step retries; a zero pose is never used.
     std::map<std::string, geometry_msgs::msg::Pose> named_poses;
 
@@ -548,12 +470,6 @@ bool TaskOrchestrator::executeGenericMotionTask(const std::string& task_name)
                 const std::string frame = TaskConfigInterpreter::resolveTemplateVar(
                     stage["direction_frame"].as<std::string>(), m_stepParams);
                 if (!collectFrame(frame))
-                    return false;
-            }
-            if (stage["offset_frame"]) {
-                const std::string frame = TaskConfigInterpreter::resolveTemplateVar(
-                    stage["offset_frame"].as<std::string>(), m_stepParams);
-                if (frame != "target" && !collectFrame(frame))
                     return false;
             }
         }
@@ -607,81 +523,6 @@ bool TaskOrchestrator::executeGoHome()
     std::map<std::string, geometry_msgs::msg::Pose> named_poses;
     std::string current_task = "go_home";
     return doTask(current_task, named_poses);
-}
-
-bool TaskOrchestrator::executeRetractStylus()
-{
-    RCLCPP_INFO(m_node->get_logger(), "executeRetractStylus");
-    std::map<std::string, geometry_msgs::msg::Pose> named_poses;
-    std::string current_task = "retract_stylus";
-    return doTask(current_task, named_poses);
-}
-
-bool TaskOrchestrator::executeSingleButtonPress()
-{
-    // Template-driven single button press.  button_frame selects the target TF frame.
-    std::string btn = m_stepParams.count("button_frame") ? m_stepParams.at("button_frame") : "blue_button";
-    RCLCPP_INFO(m_node->get_logger(), "executeSingleButtonPress: %s", btn.c_str());
-
-    std::map<std::string, geometry_msgs::msg::Pose> named_poses;
-    // TODO(test later): live TF fallback + zero-pose guard for press_button. Disabled for now;
-    // re-enable when testing press_button without a prior localize_board step.
-    // if (m_perception->m_transformedPoses.count(btn)) {
-    //     named_poses[btn] = m_perception->m_transformedPoses[btn];
-    // } else {
-    //     RCLCPP_INFO(m_node->get_logger(),
-    //                 "executeSingleButtonPress: '%s' not in snapshot, doing live TF lookup", btn.c_str());
-    //     named_poses[btn] = m_perception->lookupPoseTransformStamped(baseFrame(), btn);
-    // }
-
-    // const auto& p = named_poses[btn];
-    // if (p.position.x == 0.0 && p.position.y == 0.0 && p.position.z == 0.0) {
-    //     RCLCPP_WARN(m_node->get_logger(),
-    //                 "executeSingleButtonPress: pose for '%s' is zero - TF not yet available, retrying",
-    //                 btn.c_str());
-    //     return false;
-    // }
-
-    named_poses[btn] = m_perception->m_transformedPoses[btn];
-
-    std::string current_task = "press_button";
-    return doTask(current_task, named_poses);
-}
-
-bool TaskOrchestrator::executeButtonPress()
-{
-    std::string current_task = "";
-    if (m_perception->m_service_map["detect_button"].srv_response.success)
-    {
-        if (m_perception->m_buttonStatus != "None")
-        {
-            std::map<std::string, geometry_msgs::msg::Pose> named_poses;
-            if (m_perception->m_buttonStatus == "Red")
-            {
-                current_task = "press_red_button";
-                named_poses["red_button"] = m_perception->m_transformedPoses["red_button"];
-            }
-            else
-            {
-                current_task = "press_blue_button";
-                named_poses["blue_button"] = m_perception->m_transformedPoses["blue_button"];
-            }
-
-            bool validTrajectory = false;
-            validTrajectory = doTask(current_task, named_poses);
-            m_perception->m_service_map["detect_button"].srv_response.success = false;
-            return validTrajectory;
-        }
-        else
-        {
-            return false;
-        }
-    }
-    else
-    {
-        m_perception->callTriggerService("detect_button");
-        return false;
-    }
 }
 
 bool TaskOrchestrator::executeCustomTask()

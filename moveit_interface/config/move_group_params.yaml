@@ -23,203 +23,8 @@ planning: true
 custom_task: false
 
 # ─── Task Sequence ────────────────────────────────────────────────────────────
-#
-# WHAT TO RUN — ordered list of steps.
-# Each step has a type: that resolves as follows:
-#
-#   open_gripper / close_gripper
-#     → calls gripper service directly, no motion planning
-#
-#   press_buttons
-#     → perception-driven C++: detects button positions at runtime
-#
-#   <anything else>
-#     → looks up tasks.<type> below and executes the motion template
-#       (pass params: to fill in {{variable}} placeholders in the template)
-#
-# Built-in Robothon step types (have dedicated C++ logic + a tasks: entry):
-#   go_home              params: home_pose (default: home_camera)
-#   press_button         params: button_frame (required)
-#   grab_stylus_touch    params: stylus_frame (default: stylus)
-#   grab_stylus_magnet   params: stylus_frame, stylus_calib_frame
-#   retract_stylus       no params
-#   drop_stylus          params: stylus_frame (default: stylus)
-#   screen_shape         no params
-#   screen_text          no params
-#   maze                 no params
-#
-# Generic step types (pure YAML, zero C++ needed):
-#   approach_pick        params: pick_frame
-#   descend_pick         no params
-#   lift_vertical        no params
-#   approach_place       params: place_frame
-#   descend_place        no params
-#   push_object          params: push_frame
-#   tap_point            params: tap_frame
-#   long_press_contact   params: press_frame
-#   release_press        no params
-#   swipe                params: swipe_start_frame, swipe_end_frame
-#   (or any new task you define in tasks: below)
-#
-task_sequence:
-
-  - type: go_home
-
-  #PRESS BUTTONS
-  # - type: open_gripper             # robot homes BEFORE localization
-  # - type: localize_board           # triggers perception, waits for TF frames
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_vertical  
-  # - type: close_gripper
-  # - type: press_button
-  #   params:
-  #     button_frame: red_button
-
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_vertical  
-
-  # - type: press_button
-  #   params:
-  #     button_frame: maze
-
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_vertical  
-
-  #PICK AND PLACE
-  - type: localize_board 
-  - type: open_gripper
-  # - type: approach_pick
-  #   params:
-  #     pick_frame: stylus
-  - type: approach
-    params:
-      approach_frame: stylus
-      standoff: "0.1"
-  - type: descend_pick
-  - type: close_gripper
-  - type: lift_vertical
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_vertical
-  # - type: approach_place
-  #   params:
-  #     place_frame: maze
-  # - type: descend_place
-  # - type: open_gripper
-  # - type: lift_vertical
-  # - type: go_home
-
-
-  # ── Active sequence ──────────────────────────────────────────────────────────
-  # Stylus pick (touch) then place:
-  # - type: go_home                  # robot homes BEFORE localization
-  # - type: localize_board           # triggers perception, waits for TF frames
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_vertical
-  # - type: open_gripper            # narrow fingers before approaching tube
-  # - type: grab_stylus_touch
-  #   params:
-  #     stylus_frame: stylus
-  # - type: close_gripper             # spread fingers to grip the tube
-  # - type: retract_stylus
-
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_vertical
-
-  # - type: drop_stylus
-  #   params:
-  #     stylus_frame: stylus
-  # - type: open_gripper            # release tube by closing fingers
-  # - type: retract_stylus
-  # - type: go_home
-
-  # ── Other sequences (uncomment to use) ──────────────────────────────────────
-
-  # Gripper and home check (FR3 pose name "ready1", see robot/fr3.yaml):
-  # - type: open_gripper
-  # - type: go_home
-  #   params:
-  #     home_pose: ready1
-  # - type: close_gripper
-  # - type: go_home
-  #   params:
-  #     home_pose: ready
-  # - type: open_gripper
-
-  # Buttons — press both, no home between them:
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera
-  # - type: close_gripper
-  # - type: press_button
-  #   params:
-  #     button_frame: blue_button
-  # - type: press_button
-  #   params:
-  #     button_frame: red_button
-  # - type: go_home
-
-  # Stylus + screen tasks:
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_touch
-  # - type: screen_shape
-  # - type: screen_text
-  # - type: go_home
-  #   params:
-  #     home_pose: home_camera_vertical
-  # - type: drop_stylus
-  #   params:
-  #     stylus_frame: stylus
-  # - type: retract_stylus
-  # - type: go_home
-
-  # Maze:
-  # - type: maze
-  # - type: go_home
-
-  # Generic pick-and-place (swap TF frame names for your object):
-  # - type: open_gripper
-  # - type: go_home
-  # - type: approach_pick
-  #   params:
-  #     pick_frame: object_tf
-  # - type: descend_pick
-  # - type: close_gripper
-  # - type: lift_vertical
-  # - type: go_home
-  # - type: approach_place
-  #   params:
-  #     place_frame: bin_tf
-  # - type: descend_place
-  # - type: open_gripper
-  # - type: lift_vertical
-  # - type: go_home
-
-  # Rotate / slide test (use a localized frame, e.g. a peg or rail frame; start slow):
-  # - type: open_gripper
-  # - type: approach
-  #   params: {approach_frame: red_button, standoff: "0.0"}    # base +z offset; "0.0" = on the frame
-  # - type: close_gripper
-
-  # - type: rotate_wrist
-  #   params: {angle_deg: "45"}
-  
-  - type: rotate_wrist
-    params: {angle_deg: "-45"}
-  - type: move_along_frame                          # slide along the frame's x axis
-    params: {frame: red_button, axis: "+x", dist: "0.03"}
-
-  # - type: move_along_frame
-  #   params: {frame: red_button, axis: "-x", dist: "0.03"}
-  # - type: open_gripper
-  # - type: move_along_frame                          # back out
-  #   params: {frame: red_button, axis: "-z", dist: "0.08"}
+# WHAT TO RUN is in its own file (relative to this package's config/ folder).
+sequence_file: "task_sequence.yaml"
 
 # ─── Task Templates (motion library) ──────────────────────────────────────────
 #
@@ -289,58 +94,13 @@ tasks:
       - name: press
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1.0]
         minmax_dist: [0.09, 0.09]
       - name: retract
         type: move_relative
         planner: cartesian
-        frame: world
-        direction: [0.0, 0.0, 1.0]
-        minmax_dist: [0.1, 0.1]
-
-  # Internal templates used by the perception-driven executeButtonPress().
-  press_blue_button:
-    end_effector: gripper
-    stages:
-      - name: approach_blue
-        type: move_to
-        target_type: tf_frame
-        planner: interpolation
-        target: blue_button
-        offset: [0.0, 0.0, 0.1]
-      - name: press_blue
-        type: move_relative
-        planner: cartesian
-        frame: world
-        direction: [0.0, 0.0, -1.0]
-        minmax_dist: [0.105, 0.105]
-      - name: retract_blue
-        type: move_relative
-        planner: cartesian
-        frame: world
-        direction: [0.0, 0.0, 1.0]
-        minmax_dist: [0.1, 0.1]
-
-  press_red_button:
-    end_effector: gripper
-    stages:
-      - name: approach_red
-        type: move_to
-        target_type: tf_frame
-        planner: interpolation
-        target: red_button
-        offset: [0.0, 0.0, 0.1]
-      - name: press_red
-        type: move_relative
-        planner: cartesian
-        frame: world
-        direction: [0.0, 0.0, -1.0]
-        minmax_dist: [0.105, 0.105]
-      - name: retract_red
-        type: move_relative
-        planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.1, 0.1]
 
@@ -369,7 +129,7 @@ tasks:
       - name: grab_stylus
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1]
         minmax_dist: [0.103, 0.103]
 
@@ -380,7 +140,7 @@ tasks:
       - name: stylus_retract
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.1, 0.1]
 
@@ -413,7 +173,7 @@ tasks:
       - name: release_stylus
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1]
         minmax_dist: [0.095, 0.095]
 
@@ -483,7 +243,7 @@ tasks:
       - name: align_screen
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.1, 0.1]
         vel_acc: [0.5, 0.5]
@@ -520,46 +280,10 @@ tasks:
       - name: maze_up
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.1, 0.1]
         vel_acc: [0.8, 0.8]
-
-  # Used by grab_stylus_magnet calibration step.
-  retract_stylus_invert:
-    end_effector: touch_stylus
-    stages:
-      - name: stylus_calibration
-        type: move_to
-        target_type: named_pose
-        planner: interpolation
-        target: stylus_calibration
-        vel_acc: [0.2, 0.2]
-      - name: stylus_calibration_precise
-        type: move_to
-        target_type: tf_frame
-        planner: interpolation
-        target: stylus_calibration_precise
-        offset: [0.0, 0.0, 0.1]
-        vel_acc: [0.2, 0.2]
-      - name: press_stylus_calib
-        type: move_relative
-        planner: cartesian
-        frame: world
-        direction: [0.0, 0.0, -1.0]
-        minmax_dist: [0.10, 0.10]
-      - name: stylus_calibration_return
-        type: move_to
-        target_type: named_pose
-        planner: interpolation
-        target: stylus_calibration
-        vel_acc: [0.2, 0.2]
-      - name: move_home_touch
-        type: move_to
-        target_type: named_pose
-        planner: interpolation
-        target: home_camera_touch
-        vel_acc: [0.2, 0.2]
 
   # ── Pre-approach waypoint ─────────────────────────────────────────────────────
   # pre_approach: move to a position well above the target frame so the arm
@@ -602,7 +326,7 @@ tasks:
       - name: descend_to_pick
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1.0]
         minmax_dist: [0.105, 0.105]
         vel_acc: [0.3, 0.3]
@@ -614,7 +338,7 @@ tasks:
       - name: lift_up
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.12, 0.12]
         vel_acc: [0.3, 0.3]
@@ -640,7 +364,7 @@ tasks:
       - name: descend_to_place
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1.0]
         minmax_dist: [0.08, 0.08] #0.7 peg else 0.8
         vel_acc: [0.2, 0.2] #for peg hole 0.1 else 0.2
@@ -662,21 +386,21 @@ tasks:
       - name: contact_push
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1.0]
         minmax_dist: [0.1, 0.1]
         vel_acc: [0.1, 0.1]
       - name: push_forward
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [1.0, 0.0, 0.0]    # change to [0,1,0] for Y-axis push
         minmax_dist: [0.05, 0.05]
         vel_acc: [0.1, 0.1]
       - name: retract_push
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.1, 0.1]
 
@@ -694,14 +418,14 @@ tasks:
       - name: tap_down
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1.0]
         minmax_dist: [0.085, 0.085]
         vel_acc: [0.3, 0.3]
       - name: tap_lift
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.085, 0.085]
         vel_acc: [0.3, 0.3]
@@ -721,7 +445,7 @@ tasks:
       - name: press_contact
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1.0]
         minmax_dist: [0.105, 0.105]
         vel_acc: [0.1, 0.1]
@@ -733,7 +457,7 @@ tasks:
       - name: retract_press
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.1, 0.1]
 
@@ -798,7 +522,7 @@ tasks:
       - name: contact_swipe
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, -1.0]
         minmax_dist: [0.055, 0.055]
         vel_acc: [0.05, 0.05]
@@ -812,6 +536,6 @@ tasks:
       - name: lift_after_swipe
         type: move_relative
         planner: cartesian
-        frame: world
+        frame: "{{base_frame}}"
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.05, 0.05]

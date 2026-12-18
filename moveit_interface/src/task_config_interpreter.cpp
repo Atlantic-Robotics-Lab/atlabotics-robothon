@@ -165,68 +165,33 @@ mtc::Task TaskConfigInterpreter::createTask(
     // ── Arm group (robot.arm_group, required) ────────────────────────────────
     const std::string arm_group_name = robot_config::armGroup(m_config);
 
-    // ── End-effector / hand frame ────────────────────────────────────────────
-    // end_effector (robot.end_effectors.<name>.frame_id) or legacy hand_frame; no default.
-    std::string hand_frame_config;
+    // ── End-effector: the IK frame, from robot.end_effectors.<name>.frame_id ──
     const YAML::Node& task_node = m_config["tasks"][current_task];
-    if (task_node["end_effector"]) {
-        const std::string ee_name = task_node["end_effector"].as<std::string>();
-        hand_frame_config = robot_config::endEffectorFrame(m_config, ee_name);
-        RCLCPP_INFO(m_node->get_logger(), "end_effector: %s → frame_id: %s",
-                    ee_name.c_str(), hand_frame_config.c_str());
-    } else if (task_node["hand_frame"]) {
-        hand_frame_config = task_node["hand_frame"].as<std::string>();
-        RCLCPP_INFO(m_node->get_logger(), "hand_frame_config (legacy): %s", hand_frame_config.c_str());
-    } else {
-        throw std::runtime_error("Task '" + current_task + "' has neither end_effector nor hand_frame");
-    }
-
-    const auto& hand_frame = hand_frame_config;
+    if (!task_node["end_effector"])
+        throw std::runtime_error("Task '" + current_task + "' has no end_effector");
+    const std::string ee_name = task_node["end_effector"].as<std::string>();
+    const std::string hand_frame = robot_config::endEffectorFrame(m_config, ee_name);
+    RCLCPP_INFO(m_node->get_logger(), "end_effector: %s → frame_id: %s", ee_name.c_str(), hand_frame.c_str());
 
     task.setProperty("group", arm_group_name);
     task.setProperty("ik_frame", hand_frame);
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
-    mtc::Stage* current_state_ptr = nullptr;
-#pragma GCC diagnostic pop
-
     auto stage_state_current = std::make_unique<mtc::stages::CurrentState>("current");
-    current_state_ptr = stage_state_current.get();
     task.add(std::move(stage_state_current));
 
-    // ── Planner defaults (Phase 3.7: read from robot.planners) ──────────────
+    // ── Planners (robot.planners). Velocity/acceleration are set per stage. ───
     double cartesian_step = 0.01;
-    double cartesian_vel  = 0.2, cartesian_acc  = 0.2;
-    double interp_vel     = 0.2, interp_acc     = 0.2;
-
     if (m_config["robot"] && m_config["robot"]["planners"]) {
         const auto& planners_cfg = m_config["robot"]["planners"];
-        if (planners_cfg["cartesian"]) {
-            const auto& cp = planners_cfg["cartesian"];
-            if (cp["step_size"])         cartesian_step = cp["step_size"].as<double>();
-            if (cp["default_vel_acc"]) {
-                cartesian_vel = cp["default_vel_acc"][0].as<double>();
-                cartesian_acc = cp["default_vel_acc"][1].as<double>();
-            }
-        }
-        if (planners_cfg["interpolation"] && planners_cfg["interpolation"]["default_vel_acc"]) {
-            const auto& ip = planners_cfg["interpolation"]["default_vel_acc"];
-            interp_vel = ip[0].as<double>();
-            interp_acc = ip[1].as<double>();
-        }
+        if (planners_cfg["cartesian"] && planners_cfg["cartesian"]["step_size"])
+            cartesian_step = planners_cfg["cartesian"]["step_size"].as<double>();
     }
 
     auto sampling_planner      = std::make_shared<mtc::solvers::PipelinePlanner>(m_node->shared_from_this());
     auto interpolation_planner = std::make_shared<mtc::solvers::JointInterpolationPlanner>();
     auto cartesian_planner     = std::make_shared<mtc::solvers::CartesianPath>();
 
-    cartesian_planner->setMaxVelocityScalingFactor(cartesian_vel);
-    cartesian_planner->setMaxAccelerationScalingFactor(cartesian_acc);
     cartesian_planner->setStepSize(cartesian_step);
-
-    interpolation_planner->setMaxVelocityScalingFactor(interp_vel);
-    interpolation_planner->setMaxAccelerationScalingFactor(interp_acc);
 
     std::map<std::string, mtc::solvers::PlannerInterfacePtr> planners;
     planners["cartesian"]        = cartesian_planner;
@@ -278,23 +243,9 @@ void TaskConfigInterpreter::addStagesFromYaml(
         std::string type = stage_node["type"].as<std::string>();
         std::string name = stage_node["name"].as<std::string>();
 
-        // ── Non-motion stage types (Phase 3.2 / Phase 5) ─────────────────────
-        // gripper and wait stages are handled by TaskOrchestrator, not MTC.
-        // Skip them here so we don't crash on the missing planner field.
-        if (type == "gripper" || type == "wait") {
-            RCLCPP_INFO(m_node->get_logger(),
-                        "Stage '%s' (type: %s) handled by orchestrator — skipped in MTC task",
-                        name.c_str(), type.c_str());
-            continue;
-        }
-
         std::string planner_name = stage_node["planner"].as<std::string>();
         double min_distance = 0.1;
         double max_distance = 0.1;
-
-        std::string hand_frame_name = hand_frame;
-        if (stage_node["hand_frame"])
-            hand_frame_name = stage_node["hand_frame"].as<std::string>();
 
         // Guard against unknown planner names before accessing the map
         if (!planners.count(planner_name)) {
@@ -337,25 +288,10 @@ void TaskConfigInterpreter::addStagesFromYaml(
             std::string target_name = resolveTemplateVar(
                 stage_node["target"].as<std::string>(), params);
 
-            // ── Determine target_type (Phase 3.1) ────────────────────────────
-            // Explicit target_type in YAML takes priority.
-            // Fallback infers from the hardcoded SRDF named-pose list for backward compat.
-            std::string target_type = "";
-            if (stage_node["target_type"])
-                target_type = stage_node["target_type"].as<std::string>();
-
-            if (target_type.empty()) {
-                const YAML::Node& cfg_poses = m_config;
-                const bool in_yaml_poses = cfg_poses["robot"] && cfg_poses["robot"]["named_poses"] &&
-                                           cfg_poses["robot"]["named_poses"][target_name];
-                target_type = (in_yaml_poses ||
-                               target_name == "home_camera_vertical" ||
-                               target_name == "home_camera"          ||
-                               target_name == "home_camera_touch"    ||
-                               target_name == "home_camera_magnet"   ||
-                               target_name == "stylus_calibration")
-                              ? "named_pose" : "tf_frame";
-            }
+            // named_pose (robot file or SRDF joint state) or tf_frame (localized frame).
+            if (!stage_node["target_type"])
+                throw std::runtime_error("Stage '" + name + "': move_to needs target_type");
+            const std::string target_type = stage_node["target_type"].as<std::string>();
 
             RCLCPP_INFO(m_node->get_logger(), "move_to target: %s (target_type: %s)",
                         target_name.c_str(), target_type.c_str());
@@ -402,22 +338,6 @@ void TaskConfigInterpreter::addStagesFromYaml(
                         off_z = numberFrom(stage_node["offset"][2], params, "offset[2] of " + name);
                     }
 
-                    // offset_frame: target  -> the offset is given in the target frame's own axes
-                    // offset_frame: <frame> -> in the axes of that frame (z of an interaction frame is the
-                    //                          approach axis, so "above the target" is z < 0).
-                    if (stage_node["offset_frame"]) {
-                        std::string offset_frame = resolveTemplateVar(stage_node["offset_frame"].as<std::string>(), params);
-                        if (offset_frame == "target")
-                            offset_frame = target_name;
-                        const auto rotated = rotateBy(poseOf(named_poses, offset_frame, name).orientation,
-                                                      {off_x, off_y, off_z}, offset_frame);
-                        off_x = rotated[0];
-                        off_y = rotated[1];
-                        off_z = rotated[2];
-                        RCLCPP_INFO(m_node->get_logger(), "offset in frame '%s' -> base [%.3f %.3f %.3f]",
-                                    offset_frame.c_str(), off_x, off_y, off_z);
-                    }
-
                     // constrain_orientation: true  → PoseStamped (position + orientation).
                     //   Use when the gripper must arrive in a specific orientation, e.g.
                     //   stylus pick where subsequent align stages move in the ee frame.
@@ -452,7 +372,7 @@ void TaskConfigInterpreter::addStagesFromYaml(
         else if (type == "move_relative")
         {
             // Phase 3.5: frame is now explicit in YAML; resolve template vars in it
-            std::string frame_id = "world";
+            std::string frame_id = base_frame;
             if (stage_node["frame"])
                 frame_id = resolveTemplateVar(stage_node["frame"].as<std::string>(), params);
 

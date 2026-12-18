@@ -14,11 +14,12 @@ MoveitInterface::MoveitInterface(const rclcpp::NodeOptions& options)
 
     try
     {
+        loadTaskSequence(pkg_share);
         robot_config::validate(m_config);
     }
     catch (const std::exception& e)
     {
-        RCLCPP_FATAL(this->get_logger(), "Invalid robot configuration: %s", e.what());
+        RCLCPP_FATAL(this->get_logger(), "Invalid configuration: %s", e.what());
         throw;
     }
     {
@@ -102,6 +103,48 @@ void MoveitInterface::loadRobotConfig(const std::string& pkg_share)
             "Could not load robot config '%s': %s. Named poses fall back to the SRDF.",
             path.c_str(), e.what());
     }
+}
+
+// Reads the task_sequence from sequence_file into the main config, so the rest of the node sees
+// one config tree. Any mistake throws: nothing is silently left out.
+void MoveitInterface::loadTaskSequence(const std::string& pkg_share)
+{
+    if (m_config["task_sequence"])
+        throw std::runtime_error("task_sequence: belongs in the sequence_file, not in move_group_params.yaml");
+    if (!m_config["sequence_file"])
+        throw std::runtime_error("move_group_params.yaml is missing sequence_file:");
+
+    std::filesystem::path path(m_config["sequence_file"].as<std::string>());
+    if (path.is_relative())
+        path = std::filesystem::path(pkg_share) / "config" / path;
+
+    YAML::Node steps;
+    try
+    {
+        steps = YAML::LoadFile(path.string())["task_sequence"];
+    }
+    catch (const YAML::Exception& e)
+    {
+        throw std::runtime_error("Could not load '" + path.string() + "': " + e.what());
+    }
+    if (!steps || !steps.IsSequence() || steps.size() == 0)
+        throw std::runtime_error("'" + path.string() + "' has no task_sequence: list");
+
+    // Steps handled by TaskOrchestrator::executeStep itself; every other type must be a task.
+    const std::set<std::string> cpp_steps = {
+        "localize_board", "go_home", "open_gripper", "close_gripper",
+        "screen_shape", "screen_text", "maze"};
+    for (const auto& step : steps)
+    {
+        if (!step["type"])
+            throw std::runtime_error("'" + path.string() + "' has a step without type:");
+        const std::string type = step["type"].as<std::string>();
+        if (!cpp_steps.count(type) && !m_config["tasks"][type])
+            throw std::runtime_error("'" + path.string() + "': unknown step type '" + type + "'");
+    }
+
+    m_config["task_sequence"] = steps;
+    RCLCPP_INFO(this->get_logger(), "Task sequence loaded from %s (%zu steps)", path.c_str(), steps.size());
 }
 
 void MoveitInterface::triggerTaskCallback(

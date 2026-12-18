@@ -3,6 +3,7 @@
 #include <memory>
 #include <thread>
 #include <filesystem>
+#include <set>
 
 #include <rclcpp/rclcpp.hpp>
 #include <yaml-cpp/yaml.h>
@@ -36,6 +37,7 @@ public:
 
 private:
     void loadRobotConfig(const std::string& pkg_share);
+    void loadTaskSequence(const std::string& pkg_share);
     void triggerTaskCallback(
         const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
         std::shared_ptr<std_srvs::srv::Trigger::Response> response);
