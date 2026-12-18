@@ -26,6 +26,9 @@ inline std::string armGroup(const YAML::Node& config) { return requireString(con
 // robot.base_frame — frame that TF lookups and Cartesian goals are expressed in
 inline std::string baseFrame(const YAML::Node& config) { return requireString(config, "base_frame"); }
 
+// robot.wrist_joint — last wrist joint, turned by `rotate` stages (wrist_3_joint on UR, fr3_joint7 on FR3)
+inline std::string wristJoint(const YAML::Node& config) { return requireString(config, "wrist_joint"); }
+
 // robot.end_effectors.<name>.frame_id — tool frame (IK frame) of an end-effector
 inline std::string endEffectorFrame(const YAML::Node& config, const std::string& name)
 {
@@ -52,6 +55,12 @@ inline void validate(const YAML::Node& config)
             endEffectorFrame(config, task.second["end_effector"].as<std::string>());
         else if (!task.second["hand_frame"])
             throw std::runtime_error("Task '" + task_name + "' has neither end_effector nor hand_frame");
+
+        // A rotate stage without its own joint: needs robot.wrist_joint.
+        if (task.second["stages"])
+            for (const auto& stage : task.second["stages"])
+                if (stage["type"] && stage["type"].as<std::string>() == "rotate" && !stage["joint"])
+                    wristJoint(config);
     }
 }
 

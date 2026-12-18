@@ -14,6 +14,9 @@ robot:
   # publish their results relative to this frame (camera -> fr3_link0 needs a calibration).
   base_frame: "fr3_link0"
 
+  # Last wrist joint: the `rotate` stage turns this joint (rotation about the hand axis).
+  wrist_joint: "fr3_joint7"
+
   # End-effector registry (tool frames). Referenced by end_effector: in tasks:.
   # TODO: the stylus and magnet tools do not exist on the FR3 yet. They point at the hand TCP
   # only so the config passes the startup check; give them their own frames once mounted.

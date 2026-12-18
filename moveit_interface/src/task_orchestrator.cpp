@@ -507,24 +507,54 @@ bool TaskOrchestrator::executeGenericMotionTask(const std::string& task_name)
 
     RCLCPP_INFO(m_node->get_logger(), "executeGenericMotionTask: %s", task_name.c_str());
 
-    // Walk the stage list and collect every tf_frame target into named_poses.
+    // Walk the stage list and collect every frame the stages refer to into named_poses:
+    // tf_frame targets, direction_frame and offset_frame. A frame that is not available yet
+    // (no localization, TF missing) returns false so the step retries; a zero pose is never used.
     std::map<std::string, geometry_msgs::msg::Pose> named_poses;
+
+    auto collectFrame = [&](const std::string& frame) -> bool {
+        if (named_poses.count(frame))
+            return true;
+        geometry_msgs::msg::Pose pose;
+        if (m_perception->m_transformedPoses.count(frame)) {
+            pose = m_perception->m_transformedPoses[frame];
+        } else {
+            RCLCPP_INFO(m_node->get_logger(),
+                        "executeGenericMotionTask '%s': '%s' not in snapshot, doing live TF lookup",
+                        task_name.c_str(), frame.c_str());
+            pose = m_perception->lookupPoseTransformStamped(baseFrame(), frame);
+        }
+        const auto& q = pose.orientation;
+        if (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w < 1e-9) {
+            RCLCPP_WARN(m_node->get_logger(),
+                        "executeGenericMotionTask '%s': frame '%s' is not available yet (not localized or TF missing)",
+                        task_name.c_str(), frame.c_str());
+            return false;
+        }
+        named_poses[frame] = pose;
+        return true;
+    };
+
     if (task_node["stages"]) {
         for (const auto& stage : task_node["stages"]) {
-            if (!stage["target_type"]) continue;
-            if (stage["target_type"].as<std::string>() != "tf_frame") continue;
-            if (!stage["target"]) continue;
-
-            std::string target = TaskConfigInterpreter::resolveTemplateVar(
-                stage["target"].as<std::string>(), m_stepParams);
-
-            if (m_perception->m_transformedPoses.count(target)) {
-                named_poses[target] = m_perception->m_transformedPoses[target];
-            } else {
-                RCLCPP_INFO(m_node->get_logger(),
-                            "executeGenericMotionTask '%s': '%s' not in snapshot, doing live TF lookup",
-                            task_name.c_str(), target.c_str());
-                named_poses[target] = m_perception->lookupPoseTransformStamped(baseFrame(), target);
+            if (stage["target_type"] && stage["target"] &&
+                stage["target_type"].as<std::string>() == "tf_frame") {
+                const std::string target = TaskConfigInterpreter::resolveTemplateVar(
+                    stage["target"].as<std::string>(), m_stepParams);
+                if (!collectFrame(target))
+                    return false;
+            }
+            if (stage["direction_frame"]) {
+                const std::string frame = TaskConfigInterpreter::resolveTemplateVar(
+                    stage["direction_frame"].as<std::string>(), m_stepParams);
+                if (!collectFrame(frame))
+                    return false;
+            }
+            if (stage["offset_frame"]) {
+                const std::string frame = TaskConfigInterpreter::resolveTemplateVar(
+                    stage["offset_frame"].as<std::string>(), m_stepParams);
+                if (frame != "target" && !collectFrame(frame))
+                    return false;
             }
         }
     }

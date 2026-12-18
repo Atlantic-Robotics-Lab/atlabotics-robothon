@@ -1,6 +1,11 @@
 #include "task_config_interpreter.h"
 #include "robot_config.h"
 
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <stdexcept>
+
 TaskConfigInterpreter::TaskConfigInterpreter(rclcpp::Node* node, const YAML::Node& config)
     : m_node(node), m_config(config)
 {
@@ -25,6 +30,82 @@ std::string TaskConfigInterpreter::resolveTemplateVar(
     return result;
 }
 
+// ─── Helpers for numeric / vector fields that may hold {{placeholders}} ───────
+namespace
+{
+// A number written directly (0.1) or as a template ("{{dist}}", "-{{standoff}}").
+double numberFrom(const YAML::Node& node, const std::map<std::string, std::string>& params, const std::string& what)
+{
+    if (!node || !node.IsScalar())
+        throw std::runtime_error("'" + what + "' must be a number or a {{placeholder}}");
+    const std::string text = TaskConfigInterpreter::resolveTemplateVar(node.as<std::string>(), params);
+    if (text.find("{{") != std::string::npos)
+        throw std::runtime_error("'" + what + "' has a placeholder that was not given as a step param: " + text);
+    try {
+        size_t used = 0;
+        const double value = std::stod(text, &used);
+        if (used != text.size())
+            throw std::invalid_argument(text);
+        return value;
+    } catch (const std::exception&) {
+        throw std::runtime_error("'" + what + "' is not a number: '" + text + "'");
+    }
+}
+
+// A direction as [x, y, z] (numbers or templates) or as an axis name: "+x", "-y", "z", "{{axis}}".
+std::array<double, 3> directionFrom(const YAML::Node& node, const std::map<std::string, std::string>& params,
+                                    const std::string& what)
+{
+    std::array<double, 3> v{0.0, 0.0, 0.0};
+    if (node && node.IsSequence() && node.size() == 3) {
+        for (size_t i = 0; i < 3; ++i)
+            v[i] = numberFrom(node[i], params, what);
+        return v;
+    }
+    if (!node || !node.IsScalar())
+        throw std::runtime_error("'" + what + "' must be [x, y, z] or an axis like +x / -y / z");
+    std::string text = TaskConfigInterpreter::resolveTemplateVar(node.as<std::string>(), params);
+    double sign = 1.0;
+    if (!text.empty() && (text[0] == '+' || text[0] == '-')) {
+        sign = text[0] == '-' ? -1.0 : 1.0;
+        text.erase(0, 1);
+    }
+    if (text.size() != 1)
+        throw std::runtime_error("'" + what + "' is not an axis (+x, -y, z ...): '" + text + "'");
+    switch (std::tolower(static_cast<unsigned char>(text[0]))) {
+        case 'x': v[0] = sign; break;
+        case 'y': v[1] = sign; break;
+        case 'z': v[2] = sign; break;
+        default: throw std::runtime_error("'" + what + "' is not an axis (+x, -y, z ...): '" + text + "'");
+    }
+    return v;
+}
+
+// Rotates v by the orientation q (v given in the frame of q -> v given in the parent frame).
+std::array<double, 3> rotateBy(const geometry_msgs::msg::Quaternion& q, const std::array<double, 3>& v,
+                               const std::string& frame_name)
+{
+    const double norm = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    if (norm < 1e-6)
+        throw std::runtime_error("Frame '" + frame_name + "' has no valid orientation (not localized yet?)");
+    const double x = q.x / norm, y = q.y / norm, z = q.z / norm, w = q.w / norm;
+    // v' = v + 2w (u x v) + 2 u x (u x v),  u = (x, y, z)
+    const std::array<double, 3> u{x, y, z};
+    const std::array<double, 3> uv{u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    const std::array<double, 3> uuv{u[1] * uv[2] - u[2] * uv[1], u[2] * uv[0] - u[0] * uv[2], u[0] * uv[1] - u[1] * uv[0]};
+    return {v[0] + 2.0 * (w * uv[0] + uuv[0]), v[1] + 2.0 * (w * uv[1] + uuv[1]), v[2] + 2.0 * (w * uv[2] + uuv[2])};
+}
+
+const geometry_msgs::msg::Pose& poseOf(const std::map<std::string, geometry_msgs::msg::Pose>& poses,
+                                       const std::string& frame, const std::string& stage)
+{
+    auto it = poses.find(frame);
+    if (it == poses.end())
+        throw std::runtime_error("Stage '" + stage + "': frame '" + frame + "' is not available");
+    return it->second;
+}
+}  // namespace
+
 // ─── doTask ───────────────────────────────────────────────────────────────────
 bool TaskConfigInterpreter::doTask(
     std::string& current_task,
@@ -32,7 +113,15 @@ bool TaskConfigInterpreter::doTask(
     const std::map<std::string, std::string>& params)
 {
     RCLCPP_INFO(m_node->get_logger(), "Create task");
-    task_ = createTask(current_task, waypoints, params);
+    try
+    {
+        task_ = createTask(current_task, waypoints, params);
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_ERROR(m_node->get_logger(), "Cannot build task '%s': %s", current_task.c_str(), e.what());
+        return false;
+    }
 
     try
     {
@@ -218,8 +307,8 @@ void TaskConfigInterpreter::addStagesFromYaml(
 
         if (stage_node["minmax_dist"])
         {
-            min_distance = stage_node["minmax_dist"][0].as<double>();
-            max_distance = stage_node["minmax_dist"][1].as<double>();
+            min_distance = numberFrom(stage_node["minmax_dist"][0], params, "minmax_dist[0] of " + name);
+            max_distance = numberFrom(stage_node["minmax_dist"][1], params, "minmax_dist[1] of " + name);
         }
 
         // Reset to YAML defaults first, then apply stage-level override if present.
@@ -235,8 +324,8 @@ void TaskConfigInterpreter::addStagesFromYaml(
 
         if (stage_node["vel_acc"])
         {
-            planner->setMaxVelocityScalingFactor(stage_node["vel_acc"][0].as<double>());
-            planner->setMaxAccelerationScalingFactor(stage_node["vel_acc"][1].as<double>());
+            planner->setMaxVelocityScalingFactor(numberFrom(stage_node["vel_acc"][0], params, "vel_acc[0] of " + name));
+            planner->setMaxAccelerationScalingFactor(numberFrom(stage_node["vel_acc"][1], params, "vel_acc[1] of " + name));
         }
 
         RCLCPP_INFO(m_node->get_logger(), "TASK TYPE %s", type.c_str());
@@ -308,9 +397,25 @@ void TaskConfigInterpreter::addStagesFromYaml(
                 } else {
                     double off_x = 0.0, off_y = 0.0, off_z = 0.0;
                     if (stage_node["offset"]) {
-                        off_x = stage_node["offset"][0].as<double>();
-                        off_y = stage_node["offset"][1].as<double>();
-                        off_z = stage_node["offset"][2].as<double>();
+                        off_x = numberFrom(stage_node["offset"][0], params, "offset[0] of " + name);
+                        off_y = numberFrom(stage_node["offset"][1], params, "offset[1] of " + name);
+                        off_z = numberFrom(stage_node["offset"][2], params, "offset[2] of " + name);
+                    }
+
+                    // offset_frame: target  -> the offset is given in the target frame's own axes
+                    // offset_frame: <frame> -> in the axes of that frame (z of an interaction frame is the
+                    //                          approach axis, so "above the target" is z < 0).
+                    if (stage_node["offset_frame"]) {
+                        std::string offset_frame = resolveTemplateVar(stage_node["offset_frame"].as<std::string>(), params);
+                        if (offset_frame == "target")
+                            offset_frame = target_name;
+                        const auto rotated = rotateBy(poseOf(named_poses, offset_frame, name).orientation,
+                                                      {off_x, off_y, off_z}, offset_frame);
+                        off_x = rotated[0];
+                        off_y = rotated[1];
+                        off_z = rotated[2];
+                        RCLCPP_INFO(m_node->get_logger(), "offset in frame '%s' -> base [%.3f %.3f %.3f]",
+                                    offset_frame.c_str(), off_x, off_y, off_z);
                     }
 
                     // constrain_orientation: true  → PoseStamped (position + orientation).
@@ -346,17 +451,28 @@ void TaskConfigInterpreter::addStagesFromYaml(
         // ── move_relative ────────────────────────────────────────────────────
         else if (type == "move_relative")
         {
-            auto dir_vals = stage_node["direction"];
-
             // Phase 3.5: frame is now explicit in YAML; resolve template vars in it
             std::string frame_id = "world";
             if (stage_node["frame"])
                 frame_id = resolveTemplateVar(stage_node["frame"].as<std::string>(), params);
 
+            // direction: [x, y, z] or an axis ("+x", "-y", "{{axis}}"), in `frame` (a robot link or base).
+            // direction_frame: a localized/TF frame whose axes the direction is given in. MTC cannot use
+            // such frames as a reference, so the vector is rotated into the base frame here.
+            std::array<double, 3> dir_vec = directionFrom(stage_node["direction"], params, "direction of " + name);
+            if (stage_node["direction_frame"]) {
+                const std::string direction_frame =
+                    resolveTemplateVar(stage_node["direction_frame"].as<std::string>(), params);
+                dir_vec = rotateBy(poseOf(named_poses, direction_frame, name).orientation, dir_vec, direction_frame);
+                frame_id = base_frame;
+                RCLCPP_INFO(m_node->get_logger(), "direction in frame '%s' -> base [%.3f %.3f %.3f]",
+                            direction_frame.c_str(), dir_vec[0], dir_vec[1], dir_vec[2]);
+            }
+
             geometry_msgs::msg::Vector3 dir;
-            dir.x = dir_vals[0].as<double>();
-            dir.y = dir_vals[1].as<double>();
-            dir.z = dir_vals[2].as<double>();
+            dir.x = dir_vec[0];
+            dir.y = dir_vec[1];
+            dir.z = dir_vec[2];
 
             RCLCPP_INFO(m_node->get_logger(), "Frame defined: %s", frame_id.c_str());
 
@@ -371,6 +487,24 @@ void TaskConfigInterpreter::addStagesFromYaml(
             vec.vector = dir;
             stage->setDirection(vec);
 
+            task.add(std::move(stage));
+        }
+        // ── rotate: turn the last wrist joint by angle_deg (rotation about the tool axis) ──────
+        // Positive angle = positive joint direction (right-hand rule about the tool z axis).
+        // Joint limits: MoveIt clamps a target beyond a limit instead of failing, so keep the
+        // angle well inside the joint range.
+        else if (type == "rotate")
+        {
+            const std::string joint = stage_node["joint"]
+                                          ? resolveTemplateVar(stage_node["joint"].as<std::string>(), params)
+                                          : robot_config::wristJoint(m_config);
+            const double angle_deg = numberFrom(stage_node["angle_deg"], params, "angle_deg of " + name);
+            RCLCPP_INFO(m_node->get_logger(), "rotate: joint %s by %.2f deg", joint.c_str(), angle_deg);
+
+            auto stage = std::make_unique<mtc::stages::MoveRelative>(name, planner);
+            stage->properties().configureInitFrom(mtc::Stage::PARENT, { "group" });
+            stage->setGroup(group_name);
+            stage->setDirection(std::map<std::string, double>{ { joint, angle_deg * M_PI / 180.0 } });
             task.add(std::move(stage));
         }
         // ── move_to_path (serial container of sequential waypoints) ──────────

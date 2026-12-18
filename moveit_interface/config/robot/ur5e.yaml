@@ -10,6 +10,9 @@ robot:
   # Frame that TF lookups and Cartesian goals are expressed in.
   base_frame: "base_link"
 
+  # Last wrist joint: the `rotate` stage turns this joint (tool-axis rotation).
+  wrist_joint: "wrist_3_joint"
+
   # End-effector registry (tool frames). Referenced by end_effector: in tasks:.
   end_effectors:
     gripper:
@@ -30,13 +33,20 @@ robot:
   # Named joint poses for target_type: named_pose stages (joint values in rad).
   # A pose that is not listed here falls back to the SRDF joint state of the same name.
   named_poses:
-    home_camera:
+    home_camera_robothon:
       shoulder_pan_joint: 2.507
       shoulder_lift_joint: -1.055
       elbow_joint: -1.926
       wrist_1_joint: -0.165
       wrist_2_joint: 0.632
       wrist_3_joint: 0.003
+    home_camera: #new for top down camera view
+      shoulder_pan_joint: 1.898017
+      shoulder_lift_joint: -1.67102
+      elbow_joint: -0.7805
+      wrist_1_joint: -2.2615
+      wrist_2_joint: 1.5733
+      wrist_3_joint: 0.157
     home_camera_vertical:
       shoulder_pan_joint: 2.205
       shoulder_lift_joint: -1.259

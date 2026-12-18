@@ -62,14 +62,65 @@ custom_task: false
 #   (or any new task you define in tasks: below)
 #
 task_sequence:
+
+  - type: go_home
+
+  #PRESS BUTTONS
+  # - type: open_gripper             # robot homes BEFORE localization
+  # - type: localize_board           # triggers perception, waits for TF frames
+  # - type: go_home
+  #   params:
+  #     home_pose: home_camera_vertical  
+  # - type: close_gripper
+  # - type: press_button
+  #   params:
+  #     button_frame: red_button
+
+  # - type: go_home
+  #   params:
+  #     home_pose: home_camera_vertical  
+
+  # - type: press_button
+  #   params:
+  #     button_frame: maze
+
+  # - type: go_home
+  #   params:
+  #     home_pose: home_camera_vertical  
+
+  #PICK AND PLACE
+  - type: localize_board 
+  - type: open_gripper
+  # - type: approach_pick
+  #   params:
+  #     pick_frame: stylus
+  - type: approach
+    params:
+      approach_frame: stylus
+      standoff: "0.1"
+  - type: descend_pick
+  - type: close_gripper
+  - type: lift_vertical
+  # - type: go_home
+  #   params:
+  #     home_pose: home_camera_vertical
+  # - type: approach_place
+  #   params:
+  #     place_frame: maze
+  # - type: descend_place
+  # - type: open_gripper
+  # - type: lift_vertical
+  # - type: go_home
+
+
   # ── Active sequence ──────────────────────────────────────────────────────────
   # Stylus pick (touch) then place:
-  - type: go_home                  # robot homes BEFORE localization
+  # - type: go_home                  # robot homes BEFORE localization
   # - type: localize_board           # triggers perception, waits for TF frames
   # - type: go_home
   #   params:
   #     home_pose: home_camera_vertical
-  - type: open_gripper            # narrow fingers before approaching tube
+  # - type: open_gripper            # narrow fingers before approaching tube
   # - type: grab_stylus_touch
   #   params:
   #     stylus_frame: stylus
@@ -89,18 +140,29 @@ task_sequence:
 
   # ── Other sequences (uncomment to use) ──────────────────────────────────────
 
+  # Gripper and home check (FR3 pose name "ready1", see robot/fr3.yaml):
+  # - type: open_gripper
+  # - type: go_home
+  #   params:
+  #     home_pose: ready1
+  # - type: close_gripper
+  # - type: go_home
+  #   params:
+  #     home_pose: ready
+  # - type: open_gripper
+
   # Buttons — press both, no home between them:
-  - type: go_home
-    params:
-      home_pose: home_camera_vertical
-  - type: close_gripper
+  # - type: go_home
+  #   params:
+  #     home_pose: home_camera
+  # - type: close_gripper
   # - type: press_button
   #   params:
   #     button_frame: blue_button
   # - type: press_button
   #   params:
   #     button_frame: red_button
-  - type: go_home
+  # - type: go_home
 
   # Stylus + screen tasks:
   # - type: go_home
@@ -139,6 +201,26 @@ task_sequence:
   # - type: lift_vertical
   # - type: go_home
 
+  # Rotate / slide test (use a localized frame, e.g. a peg or rail frame; start slow):
+  # - type: open_gripper
+  # - type: approach
+  #   params: {approach_frame: red_button, standoff: "0.0"}    # base +z offset; "0.0" = on the frame
+  # - type: close_gripper
+
+  # - type: rotate_wrist
+  #   params: {angle_deg: "45"}
+  
+  - type: rotate_wrist
+    params: {angle_deg: "-45"}
+  - type: move_along_frame                          # slide along the frame's x axis
+    params: {frame: red_button, axis: "+x", dist: "0.03"}
+
+  # - type: move_along_frame
+  #   params: {frame: red_button, axis: "-x", dist: "0.03"}
+  # - type: open_gripper
+  # - type: move_along_frame                          # back out
+  #   params: {frame: red_button, axis: "-z", dist: "0.08"}
+
 # ─── Task Templates (motion library) ──────────────────────────────────────────
 #
 # HOW EACH STEP MOVES — looked up by name from task_sequence.
@@ -164,6 +246,18 @@ task_sequence:
 #   target:             pose name or TF frame; may use {{variable}} placeholders
 #
 tasks:
+  # Used by open_gripper / close_gripper when robot.gripper.type is srdf_state (the group and
+  # state names are filled in from the robot config).
+  gripper_motion:
+    end_effector: gripper
+    stages:
+      - name: move_gripper
+        type: move_to
+        target_type: named_pose
+        planner: interpolation
+        group: "{{gripper_group}}"
+        target: "{{gripper_state}}"
+
 
   # ── Navigation ───────────────────────────────────────────────────────────────
 
@@ -642,6 +736,50 @@ tasks:
         frame: world
         direction: [0.0, 0.0, 1.0]
         minmax_dist: [0.1, 0.1]
+
+  # ── Frame-relative motion and wrist rotation ──────────────────────────────────
+  # Convention for interaction frames: z = tool approach axis (pointing INTO the object),
+  # x = jaw closing / slide axis. So "above the target" is z < 0 in the frame.
+
+  # approach: generic version of approach_pick / approach_place, same logic: the offset is
+  # in the BASE frame (+z = above the target), only the target frame and offset are parameters.
+  # params: approach_frame (TF frame), standoff (m above the frame in base z; "0.0" = on it).
+  approach:
+    end_effector: gripper
+    stages:
+      - name: approach_in_frame
+        type: move_to
+        target_type: tf_frame
+        planner: interpolation
+        target: "{{approach_frame}}"
+        offset: [0.0, 0.0, "{{standoff}}"]
+        constrain_orientation: true
+        vel_acc: [0.2, 0.2]
+
+  # move_along_frame: straight line along an axis of a frame (slide, pull, push, descend).
+  # params: frame (TF frame), axis (+x -x +y -y +z -z, in that frame), dist (m).
+  # Slide a slider = axis x of its frame; pull a plug = axis -z; descend onto it = +z.
+  move_along_frame:
+    end_effector: gripper
+    stages:
+      - name: move_along
+        type: move_relative
+        planner: cartesian
+        direction_frame: "{{frame}}"
+        direction: "{{axis}}"
+        minmax_dist: ["{{dist}}", "{{dist}}"]
+        vel_acc: [0.3, 0.3]
+
+  # rotate_wrist: turn the last wrist joint (robot.wrist_joint) about the tool axis.
+  # params: angle_deg (positive = positive joint direction). Keep well inside the joint range.
+  rotate_wrist:
+    end_effector: gripper
+    stages:
+      - name: rotate
+        type: rotate
+        planner: interpolation
+        angle_deg: "{{angle_deg}}"
+        vel_acc: [0.1, 0.1]
 
   # ── Swipe / drag tasks ────────────────────────────────────────────────────────
 
